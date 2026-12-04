@@ -95,17 +95,26 @@
       if (!r.ok) throw new Error("Envoi impossible (" + r.status + ")");
     }
 
+    // L'abonnement est valable jusqu'à la date incluse (heure de Ouagadougou = UTC)
+    function abonnementValide(r) {
+      return !!r.abonnement_jusqua && r.abonnement_jusqua >= new Date().toISOString().slice(0, 10);
+    }
+
     // ===== 3. CHARGER LE RESTAURANT ET SON MENU =====
     async function demarrer() {
       const zone = document.getElementById("contenu");
       try {
         const resultat = await lire("restaurants?slug=eq." + encodeURIComponent(SLUG) +
-          "&select=id,nom,description,telephone_whatsapp");
+          "&select=id,nom,description,telephone_whatsapp,abonnement_jusqua");
         if (resultat.length === 0) {
           zone.innerHTML = '<div class="erreur">Ce restaurant est introuvable.</div>';
           return;
         }
         restaurant = resultat[0];
+        if (!abonnementValide(restaurant)) {
+          zone.innerHTML = '<div class="erreur">Ce restaurant ne prend pas de commandes pour le moment.</div>';
+          return;
+        }
         plats = await lire("plats?restaurant_id=eq." + restaurant.id +
           "&select=id,categorie,nom,description,prix&order=categorie.desc,created_at.asc");
         document.title = restaurant.nom + " - RESTO+";

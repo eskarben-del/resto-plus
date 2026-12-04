@@ -279,12 +279,24 @@
       }
     }
 
+    // ---- Abonnement
+    function blocAbonnement() {
+      if (!resto.actif || !resto.abonnement_jusqua) return "";
+      const jours = Math.round((Date.parse(resto.abonnement_jusqua) - Date.parse(new Date().toISOString().slice(0, 10))) / 86400000);
+      const fin = new Date(resto.abonnement_jusqua).toLocaleDateString("fr-FR", { timeZone: "UTC" });
+      const payer = "Pour renouveler : payez <strong>10 000 FCFA</strong> (30 jours) au <strong>56 46 69 15</strong>, au nom de <strong>Segbedji Kossi Benoit</strong>, en indiquant le nom de votre restaurant. L'accès est prolongé après vérification du paiement.";
+      if (jours < 0) return `<div class="erreur"><strong>Abonnement expiré le ${fin}.</strong> Vos clients ne peuvent plus commander.<br>${payer}</div>`;
+      if (jours <= 5) return `<div class="alerte"><strong>Abonnement valable jusqu'au ${fin} inclus.</strong><br>${payer}</div>`;
+      return `<p class="info">Abonnement valable jusqu'au ${fin} inclus (jours restants après aujourd'hui : ${jours}).</p>`;
+    }
+
     // ---- 7c. Tableau de bord
     function vueTableau() {
       const nouvelles = commandes.filter(c => c.statut === "recue").length;
       $("app").innerHTML = `
         <h2>${echapper(resto.nom)}</h2>
         ${resto.actif ? "" : `<div class="alerte">Votre restaurant n'est pas encore visible par les clients. Il sera activé après validation. En attendant, vous pouvez déjà préparer votre menu.</div>`}
+        ${blocAbonnement()}
         <div class="onglets">
           <button class="${onglet === "menu" ? "actif" : ""}" onclick="aller('menu')">Menu</button>
           <button class="${onglet === "commandes" ? "actif" : ""}" onclick="aller('commandes')">Commandes${nouvelles ? " (" + nouvelles + ")" : ""}</button>
