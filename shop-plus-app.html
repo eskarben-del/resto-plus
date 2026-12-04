@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RESTO+ - L'élégance au bout des doigts</title>
+  <style>
+    :root { --fond:#f5ecd9; --carte:#fbf6ea; --or:#c9a24d; --or-clair:#0a0a0a; --texte:#0a0a0a; --gris:#0a0a0a; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--fond); color:var(--texte); font-family:Arial,sans-serif; }
+    .page { max-width:460px; margin:0 auto; padding:0 16px 40px; }
+    header { text-align:center; padding:28px 0 18px; border-bottom:1px solid var(--or); }
+    header svg { width:84px; height:84px; }
+    header h1 { font-family:Georgia,'Times New Roman',serif; letter-spacing:8px; font-weight:normal; margin:10px 0 4px; color:var(--or-clair); font-size:28px; }
+    header p { margin:0; color:var(--gris); font-style:italic; font-size:14px; }
+    .resto { text-align:center; margin:18px 0 0; }
+    .resto h2 { font-family:Georgia,serif; font-weight:normal; margin:0 0 4px; font-size:22px; }
+    .resto p { margin:0; color:var(--gris); font-size:13px; }
+    .categorie { font-family:Georgia,serif; color:var(--texte); font-weight:normal; letter-spacing:3px; text-transform:uppercase; font-size:15px; margin:28px 0 12px; display:flex; align-items:center; gap:12px; }
+    .categorie::after { content:""; flex:1; height:1px; background:var(--or); opacity:.5; }
+    .plat { background:var(--carte); border:1px solid #d8c8a4; border-radius:10px; padding:14px; margin-bottom:12px; display:flex; justify-content:space-between; gap:12px; }
+    .plat h3 { margin:0 0 4px; font-family:Georgia,serif; font-weight:normal; font-size:18px; }
+    .plat p { margin:0; color:var(--gris); font-size:13px; line-height:1.4; }
+    .droite { display:flex; flex-direction:column; align-items:flex-end; justify-content:space-between; gap:8px; white-space:nowrap; }
+    .prix { color:var(--or-clair); font-size:15px; }
+    button { background:var(--or); color:#1b1608; border:none; padding:8px 14px; border-radius:6px; cursor:pointer; font-weight:bold; letter-spacing:.5px; }
+    button:hover { filter:brightness(1.08); }
+    button:disabled { opacity:.5; cursor:wait; }
+    .petit { padding:3px 11px; font-size:16px; }
+    .panier { background:var(--carte); border:1px solid var(--or); border-radius:10px; padding:14px; }
+    .ligne { display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #d8c8a4; }
+    .vide, .info { color:var(--gris); margin:0; }
+    #total { font-family:Georgia,serif; font-size:20px; color:var(--or-clair); text-align:right; margin:12px 0 0; }
+    input { width:100%; padding:12px; margin-top:10px; background:var(--fond); color:var(--texte); border:1px solid #d8c8a4; border-radius:6px; font-size:15px; }
+    input::placeholder { color:#6b6455; }
+    #commander { width:100%; margin-top:14px; padding:14px; font-size:16px; text-transform:uppercase; letter-spacing:2px; }
+    .erreur { background:#f6dcd6; border:1px solid #a8372c; padding:12px; border-radius:8px; margin-top:16px; }
+    footer { text-align:center; color:var(--gris); font-size:12px; margin-top:28px; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <svg viewBox="0 0 240 240" aria-hidden="true">
+        <defs><linearGradient id="or" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#f6e3a1"/><stop offset="0.5" stop-color="#c9a24d"/><stop offset="1" stop-color="#f1d98a"/>
+        </linearGradient></defs>
+        <circle cx="120" cy="118" r="88" fill="none" stroke="url(#or)" stroke-width="3"/>
+        <circle cx="120" cy="118" r="78" fill="none" stroke="url(#or)" stroke-width="1"/>
+        <path d="M120 22 L128 32 L120 42 L112 32 Z" fill="url(#or)"/>
+        <text x="120" y="143" text-anchor="middle" font-family="Georgia,'Times New Roman',serif" font-size="78" font-weight="700" fill="url(#or)">R+</text>
+        <circle cx="62" cy="118" r="2.5" fill="url(#or)"/><circle cx="178" cy="118" r="2.5" fill="url(#or)"/>
+      </svg>
+      <h1>RESTO+</h1>
+      <p>L'élégance au bout des doigts</p>
+    </header>
+
+    <div id="contenu"><p class="info" style="margin-top:24px;text-align:center">Chargement du menu…</p></div>
+    <footer>RESTO+ - Ouagadougou</footer>
+  </div>
+
+  <script>
+    // ===== 1. REGLAGES =====
+    // Ces deux valeurs viennent de ton projet Supabase. La clé "publishable" est faite pour être publique.
+    const SUPABASE_URL = "https://vwqyeynmmmcltbqtrczt.supabase.co";
+    const SUPABASE_CLE = "sb_publishable_BU9tLNIvTOupYmJGqvkijQ_CElTW84a";
+
+    // Quel restaurant afficher ? On lit l'adresse de la page : ...fichier.html?r=test
+    // Sans rien, on affiche le restaurant "test".
+    const SLUG = new URLSearchParams(location.search).get("r") || "test";
+
+    const ENTETES = { apikey: SUPABASE_CLE, Authorization: "Bearer " + SUPABASE_CLE };
+
+    let restaurant = null;
+    let plats = [];
+    const quantites = {};   // index du plat -> quantité
+
+    // ===== 2. OUTILS =====
+    function formater(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " FCFA"; }
+    // Empêche qu'un texte venant de la base soit pris pour du code
+    function echapper(t) {
+      return String(t ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+    }
+    async function lire(chemin) {
+      const r = await fetch(SUPABASE_URL + "/rest/v1/" + chemin, { headers: ENTETES });
+      if (!r.ok) throw new Error("Lecture impossible (" + r.status + ")");
+      return r.json();
+    }
+    async function envoyer(table, donnees) {
+      const r = await fetch(SUPABASE_URL + "/rest/v1/" + table, {
+        method: "POST",
+        headers: { ...ENTETES, "Content-Type": "application/json", Prefer: "return=minimal" },
+        body: JSON.stringify(donnees)
+      });
+      if (!r.ok) throw new Error("Envoi impossible (" + r.status + ")");
+    }
+
+    // ===== 3. CHARGER LE RESTAURANT ET SON MENU =====
+    async function demarrer() {
+      const zone = document.getElementById("contenu");
+      try {
+        const resultat = await lire("restaurants?slug=eq." + encodeURIComponent(SLUG) +
+          "&select=id,nom,description,telephone_whatsapp");
+        if (resultat.length === 0) {
+          zone.innerHTML = '<div class="erreur">Ce restaurant est introuvable.</div>';
+          return;
+        }
+        restaurant = resultat[0];
+        plats = await lire("plats?restaurant_id=eq." + restaurant.id +
+          "&select=id,categorie,nom,description,prix&order=categorie.desc,created_at.asc");
+        document.title = restaurant.nom + " - RESTO+";
+        dessiner();
+      } catch (e) {
+        zone.innerHTML = '<div class="erreur">Impossible de charger le menu. Vérifiez votre connexion et réessayez.</div>';
+        console.error(e);
+      }
+    }
+
+    // ===== 4. DESSINER LA PAGE =====
+    function dessiner() {
+      let html = `<div class="resto"><h2>${echapper(restaurant.nom)}</h2><p>${echapper(restaurant.description)}</p></div>`;
+      const categories = [...new Set(plats.map(p => p.categorie))];
+      for (const cat of categories) {
+        html += `<h2 class="categorie">${echapper(cat)}</h2>`;
+        plats.forEach((p, i) => {
+          if (p.categorie === cat) {
+            html += `<div class="plat"><div><h3>${echapper(p.nom)}</h3><p>${echapper(p.description)}</p></div>
+              <div class="droite"><span class="prix">${formater(p.prix)}</span>
+              <button onclick="changer(${i},1)">Ajouter</button></div></div>`;
+          }
+        });
+      }
+      html += `<h2 class="categorie">Votre commande</h2>
+        <div class="panier"><div id="panier"></div><p id="total"></p></div>
+        <input id="nom" placeholder="Votre nom">
+        <input id="telephone" type="tel" placeholder="Votre téléphone">
+        <input id="adresse" placeholder="Adresse ou repère (ex : près de la pharmacie)">
+        <button id="commander" onclick="commander()">Commander</button>`;
+      document.getElementById("contenu").innerHTML = html;
+      afficherPanier();
+    }
+
+    function changer(i, d) {
+      quantites[i] = (quantites[i] || 0) + d;
+      if (quantites[i] <= 0) delete quantites[i];
+      afficherPanier();
+    }
+
+    function afficherPanier() {
+      let html = "", total = 0;
+      plats.forEach((p, i) => {
+        const q = quantites[i];
+        if (q) {
+          total += q * p.prix;
+          html += `<div class="ligne"><span>${echapper(p.nom)} x ${q}</span><span>
+            <button class="petit" onclick="changer(${i},-1)">-</button>
+            <button class="petit" onclick="changer(${i},1)">+</button></span></div>`;
+        }
+      });
+      document.getElementById("panier").innerHTML = html || '<p class="vide">Votre panier est vide.</p>';
+      document.getElementById("total").textContent = "Total : " + formater(total);
+    }
+
+    // ===== 5. ENVOYER LA COMMANDE =====
+    // 1) on l'enregistre dans Supabase  2) on ouvre WhatsApp avec le message pour le restaurant
+    async function commander() {
+      const nom = document.getElementById("nom").value.trim();
+      const tel = document.getElementById("telephone").value.trim();
+      const adresse = document.getElementById("adresse").value.trim();
+      if (Object.keys(quantites).length === 0) { alert("Votre panier est vide."); return; }
+      if (!nom || !adresse) { alert("Merci d'indiquer votre nom et votre adresse."); return; }
+
+      let total = 0, message = "Nouvelle commande - " + restaurant.nom + "\n";
+      const lignes = [];
+      const id = crypto.randomUUID();   // numéro de commande créé ici, avant l'envoi
+      plats.forEach((p, i) => {
+        const q = quantites[i];
+        if (q) {
+          total += q * p.prix;
+          message += "- " + p.nom + " x " + q + "\n";
+          lignes.push({ commande_id: id, plat_nom: p.nom, prix: p.prix, quantite: q });
+        }
+      });
+      message += "Total : " + formater(total) + "\nClient : " + nom;
+      if (tel) message += " (" + tel + ")";
+      message += "\nAdresse : " + adresse;
+
+      const bouton = document.getElementById("commander");
+      bouton.disabled = true; bouton.textContent = "Envoi…";
+      try {
+        await envoyer("commandes", { id, restaurant_id: restaurant.id, client_nom: nom,
+          client_telephone: tel || null, adresse, total });
+        await envoyer("commande_lignes", lignes);
+      } catch (e) {
+        console.error(e);
+        alert("La commande n'a pas pu être enregistrée. Réessayez dans un instant.");
+        bouton.disabled = false; bouton.textContent = "Commander";
+        return;
+      }
+      window.open("https://wa.me/" + restaurant.telephone_whatsapp + "?text=" + encodeURIComponent(message), "_blank");
+      for (const k in quantites) delete quantites[k];
+      afficherPanier();
+      bouton.disabled = false; bouton.textContent = "Commander";
+      alert("Commande enregistrée. Terminez l'envoi dans WhatsApp.");
+    }
+
+    demarrer();
+  </script>
+</body>
+</html>

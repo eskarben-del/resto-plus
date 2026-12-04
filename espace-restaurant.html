@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RESTO+ - Espace restaurant</title>
+  <style>
+    :root { --fond:#f5ecd9; --carte:#fbf6ea; --or:#c9a24d; --or-clair:#0a0a0a; --texte:#0a0a0a; --gris:#0a0a0a; --rouge:#a8372c; --vert:#23714a; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--fond); color:var(--texte); font-family:Arial,sans-serif; }
+    .page { max-width:520px; margin:0 auto; padding:0 16px 60px; }
+    header { text-align:center; padding:22px 0 14px; border-bottom:1px solid var(--or); }
+    header svg { width:56px; height:56px; }
+    header h1 { font-family:Georgia,'Times New Roman',serif; letter-spacing:6px; font-weight:normal; margin:6px 0 2px; color:var(--or-clair); font-size:22px; }
+    header p { margin:0; color:var(--gris); font-size:13px; }
+    h2 { font-family:Georgia,serif; font-weight:normal; color:var(--or-clair); font-size:20px; margin:22px 0 10px; }
+    .carte { background:var(--carte); border:1px solid #d8c8a4; border-radius:10px; padding:14px; margin-bottom:12px; }
+    label { display:block; margin-top:10px; font-size:13px; color:var(--gris); }
+    input, select, textarea { width:100%; padding:12px; margin-top:5px; background:var(--fond); color:var(--texte); border:1px solid #d8c8a4; border-radius:6px; font-size:15px; font-family:inherit; }
+    button { background:var(--or); color:#1b1608; border:none; padding:9px 14px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:14px; }
+    button:hover { filter:brightness(1.08); }
+    button:disabled { opacity:.5; cursor:wait; }
+    button.second { background:transparent; color:var(--or-clair); border:1px solid var(--or); }
+    button.danger { background:transparent; color:#8f2a21; border:1px solid var(--rouge); }
+    button.large { width:100%; margin-top:16px; padding:13px; font-size:15px; }
+    .rangee { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+    .onglets { display:flex; gap:6px; margin:16px 0 4px; }
+    .onglets button { flex:1; background:transparent; color:var(--gris); border:1px solid #d8c8a4; }
+    .onglets button.actif { background:var(--or); color:#1b1608; border-color:var(--or); }
+    .lien { background:none; border:none; color:var(--or-clair); text-decoration:underline; padding:0; font-weight:normal; margin-top:14px; }
+    .alerte { background:#efe0b8; border:1px solid var(--or); border-radius:8px; padding:12px; margin-top:16px; font-size:14px; line-height:1.4; }
+    .erreur { background:#f6dcd6; border:1px solid #a8372c; border-radius:8px; padding:10px; margin-top:12px; font-size:14px; }
+    .info { color:var(--gris); font-size:14px; margin:6px 0; }
+    .plat { display:flex; justify-content:space-between; gap:10px; }
+    .plat h3 { margin:0 0 3px; font-family:Georgia,serif; font-weight:normal; font-size:17px; }
+    .plat p { margin:0; font-size:13px; color:var(--gris); }
+    .prix { color:var(--or-clair); white-space:nowrap; }
+    .badge { display:inline-block; font-size:11px; padding:2px 8px; border-radius:10px; border:1px solid var(--rouge); color:#8f2a21; margin-left:6px; vertical-align:middle; }
+    .badge.ok { border-color:var(--vert); color:#1c5c3b; }
+    .categorie { color:var(--texte); letter-spacing:3px; text-transform:uppercase; font-size:13px; margin:22px 0 8px; }
+    .cmd-tete { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+    .cmd-tete strong { font-family:Georgia,serif; font-weight:normal; font-size:17px; }
+    .cmd-heure { color:var(--gris); font-size:12px; }
+    .ligne-cmd { font-size:14px; padding:2px 0; }
+    .total { text-align:right; color:var(--or-clair); font-family:Georgia,serif; font-size:18px; margin-top:6px; }
+    a { color:var(--or-clair); }
+    #toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--or); color:#1b1608; padding:10px 18px; border-radius:8px; font-weight:bold; font-size:14px; display:none; max-width:90%; z-index:9; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <svg viewBox="0 0 240 240" aria-hidden="true">
+        <defs><linearGradient id="or" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#f6e3a1"/><stop offset="0.5" stop-color="#c9a24d"/><stop offset="1" stop-color="#f1d98a"/>
+        </linearGradient></defs>
+        <circle cx="120" cy="118" r="88" fill="none" stroke="url(#or)" stroke-width="3"/>
+        <circle cx="120" cy="118" r="78" fill="none" stroke="url(#or)" stroke-width="1"/>
+        <path d="M120 22 L128 32 L120 42 L112 32 Z" fill="url(#or)"/>
+        <text x="120" y="143" text-anchor="middle" font-family="Georgia,'Times New Roman',serif" font-size="78" font-weight="700" fill="url(#or)">R+</text>
+      </svg>
+      <h1>RESTO+</h1>
+      <p>Espace restaurant</p>
+    </header>
+    <div id="app"></div>
+  </div>
+  <div id="toast"></div>
+
+  <script>
+    // ===== 1. REGLAGES (les memes que la page client) =====
+    const SUPABASE_URL = "https://vwqyeynmmmcltbqtrczt.supabase.co";
+    const SUPABASE_CLE = "sb_publishable_BU9tLNIvTOupYmJGqvkijQ_CElTW84a";
+    const CLE_SESSION = "shopplus_session";
+
+    const STATUTS = {
+      recue: "Reçue", acceptee: "Acceptée", en_preparation: "En préparation", prete: "Prête",
+      en_livraison: "En livraison", livree: "Livrée", annulee: "Annulée"
+    };
+
+    // ===== 2. ETAT DE L'APPLICATION =====
+    let session = null;          // la connexion de l'utilisateur
+    let resto = null;            // son restaurant
+    let plats = [];              // ses plats
+    let commandes = [];          // ses commandes
+    let onglet = "menu";         // menu | commandes | restaurant
+    let modeAuth = "connexion";  // connexion | inscription
+    let platEnEdition = null;    // le plat qu'on modifie (ou null)
+    let derniereCategorie = "Plats"; // la dernière catégorie utilisée (pratique pour ajouter plusieurs boissons)
+    let minuteur = null;
+
+    // ===== 3. OUTILS =====
+    const $ = id => document.getElementById(id);
+    function echapper(t) {
+      return String(t ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+    }
+    function formater(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " FCFA"; }
+    function toast(texte) {
+      const t = $("toast"); t.textContent = texte; t.style.display = "block";
+      clearTimeout(toast.fin); toast.fin = setTimeout(() => t.style.display = "none", 2800);
+    }
+    function traduire(m) {
+      m = String(m || "");
+      if (m.includes("Invalid login credentials")) return "E-mail ou mot de passe incorrect.";
+      if (m.includes("Email not confirmed")) return "Confirmez d'abord votre e-mail (regardez votre boîte de réception).";
+      if (m.includes("already registered")) return "Un compte existe déjà avec cet e-mail. Utilisez « Se connecter ».";
+      if (m.includes("at least")) return "Le mot de passe doit avoir au moins 6 caractères.";
+      if (m.includes("rate limit") || m.includes("too many")) return "Trop d'essais. Patientez un moment puis réessayez.";
+      if (m.includes("valid email") || m.includes("invalid format")) return "Cette adresse e-mail n'est pas valide.";
+      return m || "Une erreur est survenue.";
+    }
+    function normaliserTelephone(valeur) {
+      let n = String(valeur).replace(/\D/g, "");
+      if (n.startsWith("00")) n = n.slice(2);
+      if (n.length === 8) n = "226" + n;       // numéro burkinabè à 8 chiffres
+      return n;
+    }
+    function creerSlug(nom) {
+      const s = nom.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+      return s || "restaurant";
+    }
+
+    // ===== 4. CONNEXION =====
+    function sauverSession(s) {
+      session = s ? {
+        access_token: s.access_token, refresh_token: s.refresh_token,
+        expires_at: Date.now() + (s.expires_in || 3600) * 1000,
+        user_id: s.user.id, email: s.user.email
+      } : null;
+      try { session ? localStorage.setItem(CLE_SESSION, JSON.stringify(session)) : localStorage.removeItem(CLE_SESSION); } catch (e) {}
+    }
+    function chargerSession() {
+      try { session = JSON.parse(localStorage.getItem(CLE_SESSION) || "null"); } catch (e) { session = null; }
+    }
+    async function appelAuth(chemin, corps) {
+      const r = await fetch(SUPABASE_URL + "/auth/v1/" + chemin, {
+        method: "POST",
+        headers: { apikey: SUPABASE_CLE, "Content-Type": "application/json" },
+        body: JSON.stringify(corps)
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(traduire(d.error_description || d.msg || d.message));
+      return d;
+    }
+    async function jeton() {
+      if (session.expires_at - Date.now() < 60000) {
+        const d = await appelAuth("token?grant_type=refresh_token", { refresh_token: session.refresh_token });
+        sauverSession(d);
+      }
+      return session.access_token;
+    }
+    function deconnecter() {
+      clearInterval(minuteur);
+      sauverSession(null); resto = null; plats = []; commandes = []; onglet = "menu"; platEnEdition = null;
+      afficher();
+    }
+
+    // ===== 5. APPELS A LA BASE (avec la connexion de l'utilisateur) =====
+    async function api(methode, chemin, corps, avecRetour) {
+      const t = await jeton();
+      const entetes = { apikey: SUPABASE_CLE, Authorization: "Bearer " + t, "Content-Type": "application/json" };
+      if (avecRetour) entetes.Prefer = "return=representation";
+      const r = await fetch(SUPABASE_URL + "/rest/v1/" + chemin, {
+        method: methode, headers: entetes, body: corps ? JSON.stringify(corps) : undefined
+      });
+      const texte = await r.text();
+      const donnees = texte ? JSON.parse(texte) : null;
+      if (r.status === 401) { deconnecter(); throw new Error("Votre session a expiré. Reconnectez-vous."); }
+      if (!r.ok) {
+        const e = new Error((donnees && donnees.message) || ("Erreur " + r.status));
+        e.status = r.status; e.code = donnees && donnees.code;
+        throw e;
+      }
+      return donnees;
+    }
+
+    // ===== 6. CHARGEMENT DES DONNEES =====
+    async function chargerTout() {
+      const rs = await api("GET", "restaurants?owner_id=eq." + session.user_id + "&select=*&limit=1");
+      resto = rs[0] || null;
+      if (resto) { await chargerPlats(); await chargerCommandes(); }
+    }
+    async function chargerPlats() {
+      plats = await api("GET", "plats?restaurant_id=eq." + resto.id + "&select=*&order=categorie.asc,created_at.asc");
+    }
+    async function chargerCommandes() {
+      commandes = await api("GET", "commandes?restaurant_id=eq." + resto.id +
+        "&select=*,commande_lignes(*)&order=created_at.desc&limit=50");
+    }
+
+    // ===== 7. AFFICHAGE =====
+    function afficher() {
+      if (!session) return vueConnexion();
+      if (!resto) return vueCreation();
+      vueTableau();
+    }
+
+    // ---- 7a. Connexion / inscription
+    function vueConnexion() {
+      const insc = modeAuth === "inscription";
+      $("app").innerHTML = `
+        <h2>${insc ? "Créer le compte du restaurant" : "Se connecter"}</h2>
+        <div class="carte">
+          <label>Adresse e-mail<input id="email" type="email" autocomplete="email" placeholder="vous@exemple.com"></label>
+          <label>Mot de passe (6 caractères minimum)<input id="mdp" type="password" autocomplete="${insc ? "new-password" : "current-password"}"></label>
+          <label style="display:flex;gap:8px;align-items:center;margin-top:10px">
+            <input type="checkbox" style="width:auto;margin:0" onchange="$('mdp').type = this.checked ? 'text' : 'password'">
+            Afficher le mot de passe
+          </label>
+          <div id="msgAuth"></div>
+          <button class="large" id="boutonAuth" onclick="valiAuth()">${insc ? "Créer mon compte" : "Se connecter"}</button>
+          <button class="lien" onclick="changerMode()">${insc ? "J'ai déjà un compte : me connecter" : "Pas encore de compte : en créer un"}</button>
+        </div>`;
+    }
+    function changerMode() { modeAuth = modeAuth === "connexion" ? "inscription" : "connexion"; vueConnexion(); }
+    async function valiAuth() {
+      const email = $("email").value.trim(), mdp = $("mdp").value;
+      const msg = $("msgAuth"); msg.innerHTML = "";
+      if (!email || !mdp) { msg.innerHTML = '<div class="erreur">Entrez votre e-mail et votre mot de passe.</div>'; return; }
+      const bouton = $("boutonAuth"); bouton.disabled = true;
+      try {
+        let d;
+        if (modeAuth === "inscription") {
+          d = await appelAuth("signup", { email, password: mdp });
+          if (!d.access_token) {   // Supabase demande de confirmer l'e-mail avant la connexion
+            msg.innerHTML = '<div class="alerte">Compte créé. Ouvrez l\'e-mail de confirmation que nous venons d\'envoyer, puis revenez vous connecter.</div>';
+            bouton.disabled = false; return;
+          }
+        } else {
+          d = await appelAuth("token?grant_type=password", { email, password: mdp });
+        }
+        sauverSession(d);
+        await chargerTout();
+        afficher();
+        demarrerActualisation();
+      } catch (e) {
+        msg.innerHTML = '<div class="erreur">' + echapper(e.message) + '</div>';
+        bouton.disabled = false;
+      }
+    }
+
+    // ---- 7b. Creation du restaurant
+    function vueCreation() {
+      $("app").innerHTML = `
+        <h2>Créez votre restaurant</h2>
+        <p class="info">Connecté : ${echapper(session.email)}</p>
+        <div class="carte">
+          <label>Nom du restaurant<input id="rNom" placeholder="ex : Chez Awa"></label>
+          <label>Description (une phrase)<input id="rDesc" placeholder="ex : Cuisine burkinabè haut de gamme"></label>
+          <label>Numéro WhatsApp qui reçoit les commandes<input id="rTel" type="tel" inputmode="tel" placeholder="ex : 70 12 34 56"></label>
+          <p class="info">Les numéros à 8 chiffres sont complétés avec l'indicatif 226.</p>
+          <div id="msgCreation"></div>
+          <button class="large" id="boutonCreer" onclick="creerResto()">Créer mon restaurant</button>
+          <button class="lien" onclick="deconnecter()">Se déconnecter</button>
+        </div>`;
+    }
+    async function creerResto() {
+      const nom = $("rNom").value.trim(), desc = $("rDesc").value.trim(), tel = normaliserTelephone($("rTel").value);
+      const msg = $("msgCreation"); msg.innerHTML = "";
+      if (!nom) { msg.innerHTML = '<div class="erreur">Indiquez le nom du restaurant.</div>'; return; }
+      if (tel.length < 11) { msg.innerHTML = '<div class="erreur">Numéro WhatsApp invalide.</div>'; return; }
+      const bouton = $("boutonCreer"); bouton.disabled = true;
+      try {
+        const base = creerSlug(nom);
+        for (let essai = 0; essai < 4; essai++) {
+          const slug = base + (essai ? "-" + Math.random().toString(36).slice(2, 6) : "");
+          try {
+            const r = await api("POST", "restaurants",
+              { nom, slug, description: desc || null, telephone_whatsapp: tel, owner_id: session.user_id }, true);
+            resto = r[0]; break;
+          } catch (e) { if (e.status === 409 && essai < 3) continue; throw e; }
+        }
+        await chargerPlats(); await chargerCommandes();
+        afficher();
+        toast("Restaurant créé");
+      } catch (e) {
+        msg.innerHTML = '<div class="erreur">Impossible de créer le restaurant : ' + echapper(e.message) + '</div>';
+        bouton.disabled = false;
+      }
+    }
+
+    // ---- 7c. Tableau de bord
+    function vueTableau() {
+      const nouvelles = commandes.filter(c => c.statut === "recue").length;
+      $("app").innerHTML = `
+        <h2>${echapper(resto.nom)}</h2>
+        ${resto.actif ? "" : `<div class="alerte">Votre restaurant n'est pas encore visible par les clients. Il sera activé après validation. En attendant, vous pouvez déjà préparer votre menu.</div>`}
+        <div class="onglets">
+          <button class="${onglet === "menu" ? "actif" : ""}" onclick="aller('menu')">Menu</button>
+          <button class="${onglet === "commandes" ? "actif" : ""}" onclick="aller('commandes')">Commandes${nouvelles ? " (" + nouvelles + ")" : ""}</button>
+          <button class="${onglet === "restaurant" ? "actif" : ""}" onclick="aller('restaurant')">Mon restaurant</button>
+        </div>
+        <div id="contenu"></div>`;
+      if (onglet === "menu") vueMenu();
+      else if (onglet === "commandes") vueCommandes();
+      else vueRestaurant();
+    }
+    function aller(o) { onglet = o; platEnEdition = null; vueTableau(); }
+
+    // ---- 7d. Menu
+    function vueMenu() {
+      const p = platEnEdition ? plats.find(x => x.id === platEnEdition) : null;
+      let html = `
+        <div class="carte">
+          <strong>${p ? "Modifier le plat" : "Ajouter un plat"}</strong>
+          <label>Catégorie
+            <select id="pCat">
+              ${optionsCategories(p ? p.categorie : derniereCategorie)}
+            </select>
+          </label>
+          <label>Nom du plat<input id="pNom" value="${echapper(p ? p.nom : "")}" placeholder="ex : Riz gras"></label>
+          <label>Description (facultatif)<input id="pDesc" value="${echapper(p ? p.description : "")}" placeholder="ex : Riz parfumé, sauce tomate"></label>
+          <label>Prix en FCFA<input id="pPrix" type="number" inputmode="numeric" min="0" step="1" value="${p ? p.prix : ""}" placeholder="ex : 2500"></label>
+          <div id="msgPlat"></div>
+          <div class="rangee">
+            <button id="boutonPlat" onclick="sauverPlat()">${p ? "Enregistrer" : "Ajouter au menu"}</button>
+            ${p ? '<button class="second" onclick="annulerEdition()">Annuler</button>' : ""}
+          </div>
+        </div>`;
+      if (plats.length === 0) {
+        html += '<p class="info">Votre menu est vide. Ajoutez votre premier plat ci-dessus.</p>';
+      }
+      const categories = [...new Set(plats.map(x => x.categorie))];
+      for (const cat of categories) {
+        html += `<div class="categorie">${echapper(cat)}</div>`;
+        for (const x of plats.filter(y => y.categorie === cat)) {
+          html += `
+            <div class="carte">
+              <div class="plat">
+                <div>
+                  <h3>${echapper(x.nom)}${x.disponible ? "" : '<span class="badge">Épuisé</span>'}</h3>
+                  ${x.description ? "<p>" + echapper(x.description) + "</p>" : ""}
+                </div>
+                <span class="prix">${formater(x.prix)}</span>
+              </div>
+              <div class="rangee">
+                <button class="second" onclick="editerPlat('${x.id}')">Modifier</button>
+                <button class="second" onclick="basculerPlat('${x.id}')">${x.disponible ? "Marquer épuisé" : "Remettre en vente"}</button>
+                <button class="danger" onclick="supprimerPlat('${x.id}')">Supprimer</button>
+              </div>
+            </div>`;
+        }
+      }
+      $("contenu").innerHTML = html;
+    }
+    // Liste déroulante : Plats et Boissons (+ une catégorie déjà existante si le plat en a une autre)
+    function optionsCategories(choisie) {
+      const liste = ["Plats", "Boissons"];
+      if (choisie && !liste.includes(choisie)) liste.push(choisie);
+      return liste.map(c => `<option value="${echapper(c)}" ${c === choisie ? "selected" : ""}>${echapper(c)}</option>`).join("");
+    }
+    function editerPlat(id) { platEnEdition = id; vueMenu(); window.scrollTo(0, 0); }
+    function annulerEdition() { platEnEdition = null; vueMenu(); }
+    async function sauverPlat() {
+      const categorie = $("pCat").value.trim() || "Plats", nom = $("pNom").value.trim();
+      const description = $("pDesc").value.trim(), prix = Math.round(Number($("pPrix").value));
+      const msg = $("msgPlat"); msg.innerHTML = "";
+      if (!nom) { msg.innerHTML = '<div class="erreur">Indiquez le nom du plat.</div>'; return; }
+      if (!(prix >= 0) || $("pPrix").value === "") { msg.innerHTML = '<div class="erreur">Indiquez un prix valide (un nombre).</div>'; return; }
+      $("boutonPlat").disabled = true;
+      try {
+        if (platEnEdition) {
+          await api("PATCH", "plats?id=eq." + platEnEdition, { categorie, nom, description: description || null, prix });
+        } else {
+          await api("POST", "plats", { restaurant_id: resto.id, categorie, nom, description: description || null, prix });
+        }
+        const etaitEdition = !!platEnEdition;
+        if (!etaitEdition) derniereCategorie = categorie;
+        platEnEdition = null;
+        await chargerPlats(); vueMenu();
+        toast(etaitEdition ? "Plat modifié" : "Plat ajouté");
+      } catch (e) {
+        msg.innerHTML = '<div class="erreur">Impossible d\'enregistrer : ' + echapper(e.message) + '</div>';
+        $("boutonPlat").disabled = false;
+      }
+    }
+    async function basculerPlat(id) {
+      const p = plats.find(x => x.id === id);
+      try {
+        await api("PATCH", "plats?id=eq." + id, { disponible: !p.disponible });
+        await chargerPlats(); vueMenu();
+      } catch (e) { toast("Erreur : " + e.message); }
+    }
+    async function supprimerPlat(id) {
+      const p = plats.find(x => x.id === id);
+      if (!confirm("Supprimer « " + p.nom + " » du menu ?")) return;
+      try {
+        await api("DELETE", "plats?id=eq." + id);
+        await chargerPlats(); vueMenu(); toast("Plat supprimé");
+      } catch (e) { toast("Erreur : " + e.message); }
+    }
+
+    // ---- 7e. Commandes
+    function vueCommandes() {
+      let html = '<div class="rangee" style="margin-top:0"><button class="second" onclick="actualiserCommandes(true)">Actualiser</button></div>';
+      if (commandes.length === 0) html += '<p class="info">Aucune commande pour le moment.</p>';
+      for (const c of commandes) {
+        const heure = new Date(c.created_at).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+        const tel = String(c.client_telephone || "").replace(/[^\d+]/g, "");
+        html += `
+          <div class="carte">
+            <div class="cmd-tete"><strong>${echapper(c.client_nom)}</strong><span class="cmd-heure">${heure}</span></div>
+            <p class="info">${echapper(c.adresse)}${tel ? ' - <a href="tel:' + tel + '">' + echapper(c.client_telephone) + "</a>" : ""}</p>
+            ${(c.commande_lignes || []).map(l => `<div class="ligne-cmd">${echapper(l.plat_nom)} x ${l.quantite}</div>`).join("")}
+            <div class="total">${formater(c.total)}</div>
+            <label>Statut
+              <select onchange="changerStatut('${c.id}', this.value)">
+                ${Object.entries(STATUTS).map(([k, v]) => `<option value="${k}" ${k === c.statut ? "selected" : ""}>${v}</option>`).join("")}
+              </select>
+            </label>
+          </div>`;
+      }
+      $("contenu").innerHTML = html;
+    }
+    async function changerStatut(id, statut) {
+      try {
+        await api("PATCH", "commandes?id=eq." + id, { statut });
+        const c = commandes.find(x => x.id === id); if (c) c.statut = statut;
+        toast("Statut : " + STATUTS[statut]);
+        vueTableau();
+      } catch (e) { toast("Erreur : " + e.message); await actualiserCommandes(true); }
+    }
+    async function actualiserCommandes(manuel) {
+      try {
+        await chargerCommandes();
+        if (onglet === "commandes") vueTableau();
+        else if (resto) { const n = commandes.filter(c => c.statut === "recue").length; document.title = (n ? "(" + n + ") " : "") + "RESTO+ - Espace restaurant"; }
+        if (manuel) toast("Commandes à jour");
+      } catch (e) { if (manuel) toast("Erreur : " + e.message); }
+    }
+    function demarrerActualisation() {
+      clearInterval(minuteur);
+      minuteur = setInterval(() => { if (session && resto && onglet === "commandes") actualiserCommandes(false); }, 30000);
+    }
+
+    // ---- 7f. Mon restaurant
+    function vueRestaurant() {
+      const lien = new URL("shop-plus-app.html?r=" + encodeURIComponent(resto.slug), location.href).href;
+      $("contenu").innerHTML = `
+        <div class="carte">
+          <strong>Informations</strong>
+          <label>Nom du restaurant<input id="mNom" value="${echapper(resto.nom)}"></label>
+          <label>Description<input id="mDesc" value="${echapper(resto.description)}"></label>
+          <label>Numéro WhatsApp des commandes<input id="mTel" type="tel" inputmode="tel" value="${echapper(resto.telephone_whatsapp)}"></label>
+          <div id="msgResto"></div>
+          <button class="large" id="boutonResto" onclick="sauverResto()">Enregistrer</button>
+        </div>
+        <div class="carte">
+          <strong>Visibilité</strong>
+          <p class="info">Statut : <span class="badge ${resto.actif ? "ok" : ""}">${resto.actif ? "Visible par les clients" : "En attente de validation"}</span></p>
+          <p class="info">Lien à partager à vos clients (fonctionne une fois le restaurant activé) :</p>
+          <p class="info" style="word-break:break-all"><a href="${echapper(lien)}" target="_blank">${echapper(lien)}</a></p>
+        </div>
+        <p class="info">Connecté : ${echapper(session.email)}</p>
+        <button class="second" onclick="deconnecter()">Se déconnecter</button>`;
+    }
+    async function sauverResto() {
+      const nom = $("mNom").value.trim(), description = $("mDesc").value.trim(), tel = normaliserTelephone($("mTel").value);
+      const msg = $("msgResto"); msg.innerHTML = "";
+      if (!nom) { msg.innerHTML = '<div class="erreur">Indiquez le nom du restaurant.</div>'; return; }
+      if (tel.length < 11) { msg.innerHTML = '<div class="erreur">Numéro WhatsApp invalide.</div>'; return; }
+      $("boutonResto").disabled = true;
+      try {
+        await api("PATCH", "restaurants?id=eq." + resto.id, { nom, description: description || null, telephone_whatsapp: tel });
+        resto.nom = nom; resto.description = description; resto.telephone_whatsapp = tel;
+        vueTableau(); toast("Informations enregistrées");
+      } catch (e) {
+        msg.innerHTML = '<div class="erreur">Impossible d\'enregistrer : ' + echapper(e.message) + '</div>';
+        $("boutonResto").disabled = false;
+      }
+    }
+
+    // ===== 8. DEMARRAGE =====
+    (async function demarrer() {
+      chargerSession();
+      if (session) {
+        try { await chargerTout(); demarrerActualisation(); }
+        catch (e) { sauverSession(null); resto = null; }
+      }
+      afficher();
+    })();
+  </script>
+</body>
+</html>
