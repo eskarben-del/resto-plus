@@ -205,6 +205,10 @@
       const insc = modeAuth === "inscription";
       $("app").innerHTML = `
         <h2>${insc ? "Créer le compte du restaurant" : "Se connecter"}</h2>
+        <div class="onglets">
+          <button class="${insc ? "" : "actif"}" onclick="modeAuth='connexion';vueConnexion()">Se connecter</button>
+          <button class="${insc ? "actif" : ""}" onclick="modeAuth='inscription';vueConnexion()">Créer un compte</button>
+        </div>
         <div class="carte">
           <label>Adresse e-mail<input id="email" type="email" autocomplete="email" placeholder="vous@exemple.com"></label>
           <label>Mot de passe (6 caractères minimum)<input id="mdp" type="password" autocomplete="${insc ? "new-password" : "current-password"}"></label>
@@ -251,6 +255,7 @@
         <p class="info">Connecté : ${echapper(session.email)}</p>
         <div class="carte">
           <label>Nom du restaurant<input id="rNom" placeholder="ex : Chez Awa"></label>
+          <label>Où se trouve le restaurant ? (quartier, ville)<input id="rLieu" maxlength="60" placeholder="ex : Ouaga 2000, Ouagadougou"></label>
           <label>Description (une phrase)<input id="rDesc" placeholder="ex : Cuisine burkinabè haut de gamme"></label>
           <label>Numéro WhatsApp qui reçoit les commandes<input id="rTel" type="tel" inputmode="tel" placeholder="ex : 70 12 34 56"></label>
           <p class="info">Les numéros à 8 chiffres sont complétés avec l'indicatif 226.</p>
@@ -260,9 +265,10 @@
         </div>`;
     }
     async function creerResto() {
-      const nom = $("rNom").value.trim(), desc = $("rDesc").value.trim(), tel = normaliserTelephone($("rTel").value);
+      const lieu = $("rLieu").value.trim(), nom = $("rNom").value.trim(), desc = $("rDesc").value.trim(), tel = normaliserTelephone($("rTel").value);
       const msg = $("msgCreation"); msg.innerHTML = "";
       if (!nom) { msg.innerHTML = '<div class="erreur">Indiquez le nom du restaurant.</div>'; return; }
+      if (!lieu) { msg.innerHTML = '<div class="erreur">Indiquez où se trouve le restaurant.</div>'; return; }
       if (tel.length < 11) { msg.innerHTML = '<div class="erreur">Numéro WhatsApp invalide.</div>'; return; }
       const bouton = $("boutonCreer"); bouton.disabled = true;
       try {
@@ -271,7 +277,7 @@
           const slug = base + (essai ? "-" + Math.random().toString(36).slice(2, 6) : "");
           try {
             const r = await api("POST", "restaurants",
-              { nom, slug, description: desc || null, telephone_whatsapp: tel, owner_id: session.user_id }, true);
+              { nom, slug, lieu, description: desc || null, telephone_whatsapp: tel, owner_id: session.user_id }, true);
             resto = r[0]; break;
           } catch (e) { if (e.status === 409 && essai < 3) continue; throw e; }
         }
@@ -457,6 +463,7 @@
         <div class="carte">
           <strong>Informations</strong>
           <label>Nom du restaurant<input id="mNom" value="${echapper(resto.nom)}"></label>
+          <label>Où se trouve le restaurant ?<input id="mLieu" maxlength="60" value="${echapper(resto.lieu)}" placeholder="ex : Ouaga 2000, Ouagadougou"></label>
           <label>Description<input id="mDesc" value="${echapper(resto.description)}"></label>
           <label>Numéro WhatsApp des commandes<input id="mTel" type="tel" inputmode="tel" value="${echapper(resto.telephone_whatsapp)}"></label>
           <div id="msgResto"></div>
@@ -472,14 +479,14 @@
         <button class="second" onclick="deconnecter()">Se déconnecter</button>`;
     }
     async function sauverResto() {
-      const nom = $("mNom").value.trim(), description = $("mDesc").value.trim(), tel = normaliserTelephone($("mTel").value);
+      const lieu = $("mLieu").value.trim(), nom = $("mNom").value.trim(), description = $("mDesc").value.trim(), tel = normaliserTelephone($("mTel").value);
       const msg = $("msgResto"); msg.innerHTML = "";
       if (!nom) { msg.innerHTML = '<div class="erreur">Indiquez le nom du restaurant.</div>'; return; }
       if (tel.length < 11) { msg.innerHTML = '<div class="erreur">Numéro WhatsApp invalide.</div>'; return; }
       $("boutonResto").disabled = true;
       try {
-        await api("PATCH", "restaurants?id=eq." + resto.id, { nom, description: description || null, telephone_whatsapp: tel });
-        resto.nom = nom; resto.description = description; resto.telephone_whatsapp = tel;
+        await api("PATCH", "restaurants?id=eq." + resto.id, { nom, lieu: lieu || null, description: description || null, telephone_whatsapp: tel });
+        resto.nom = nom; resto.lieu = lieu; resto.description = description; resto.telephone_whatsapp = tel;
         vueTableau(); toast("Informations enregistrées");
       } catch (e) {
         msg.innerHTML = '<div class="erreur">Impossible d\'enregistrer : ' + echapper(e.message) + '</div>';
