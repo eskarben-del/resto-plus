@@ -41,6 +41,10 @@
     <div id="choix">
       <a class="pro" href="#commander">Commander</a>
       <a class="pro" href="espace-restaurant.html">Espace restaurant</a>
+      <div id="installation" style="text-align:center;margin-top:28px">
+        <button id="installer" style="width:100%;padding:14px;background:#fbf6ea;color:#0a0a0a;border:1px solid #c9a24d;border-radius:8px;font-weight:bold;font-size:15px">Installer l'application</button>
+        <p id="aide" style="font-size:14px" hidden>Dans Chrome, touchez ⋮ en haut à droite, puis « Ajouter à l'écran d'accueil » ou « Installer l'application ».</p>
+      </div>
     </div>
     <div id="commande" hidden>
       <p><a href="#" style="color:#0a0a0a">← Retour</a></p>
@@ -70,6 +74,18 @@
         zone.innerHTML = "<p>Impossible de charger les restaurants. Vérifiez votre connexion.</p>";
       }
     }
+    // Bouton d'installation (masqué si l'application est déjà ouverte comme application)
+    let invitation = null;
+    if (matchMedia("(display-mode: standalone)").matches) document.getElementById("installation").hidden = true;
+    addEventListener("beforeinstallprompt", e => { e.preventDefault(); invitation = e; });
+    addEventListener("appinstalled", () => document.getElementById("installation").hidden = true);
+    document.getElementById("installer").onclick = async () => {
+      if (!invitation) { document.getElementById("aide").hidden = false; return; }
+      invitation.prompt();
+      await invitation.userChoice;
+      invitation = null;
+    };
+
     function montrer() {
       const commander = location.hash === "#commander";
       document.getElementById("choix").hidden = commander;
