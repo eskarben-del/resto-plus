@@ -4,6 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RESTO+ - L'élégance au bout des doigts</title>
+  <link rel="manifest" href="manifest-client.json">
+  <link rel="icon" href="icone-192.png">
+  <link rel="apple-touch-icon" href="icone-192.png">
+  <meta name="theme-color" content="#f5ecd9">
   <style>
     :root { --fond:#f5ecd9; --carte:#fbf6ea; --or:#c9a24d; --or-clair:#0a0a0a; --texte:#0a0a0a; --gris:#0a0a0a; }
     * { box-sizing: border-box; }
@@ -67,7 +71,9 @@
 
     // Quel restaurant afficher ? On lit l'adresse de la page : ...fichier.html?r=test
     // Sans rien, on affiche le restaurant "test".
-    const SLUG = new URLSearchParams(location.search).get("r") || "test";
+    let dernier = null;
+    try { dernier = localStorage.getItem("restoplus_resto"); } catch (e) {}
+    const SLUG = new URLSearchParams(location.search).get("r") || dernier || "test";
 
     const ENTETES = { apikey: SUPABASE_CLE, Authorization: "Bearer " + SUPABASE_CLE };
 
@@ -111,6 +117,7 @@
           return;
         }
         restaurant = resultat[0];
+        try { localStorage.setItem("restoplus_resto", SLUG); } catch (e) {}
         if (!abonnementValide(restaurant)) {
           zone.innerHTML = '<div class="erreur">Ce restaurant ne prend pas de commandes pour le moment.</div>';
           return;
@@ -214,6 +221,7 @@
     }
 
     demarrer();
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   </script>
 </body>
 </html>

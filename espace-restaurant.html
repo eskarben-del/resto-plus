@@ -4,6 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RESTO+ - Espace restaurant</title>
+  <link rel="manifest" href="manifest-restaurant.json">
+  <link rel="icon" href="icone-192.png">
+  <link rel="apple-touch-icon" href="icone-192.png">
+  <meta name="theme-color" content="#f5ecd9">
   <style>
     :root { --fond:#f5ecd9; --carte:#fbf6ea; --or:#c9a24d; --or-clair:#0a0a0a; --texte:#0a0a0a; --gris:#0a0a0a; --rouge:#a8372c; --vert:#23714a; }
     * { box-sizing:border-box; }
@@ -491,6 +495,7 @@
       }
       afficher();
     })();
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   </script>
 </body>
 </html>
