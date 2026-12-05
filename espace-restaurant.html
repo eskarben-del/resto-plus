@@ -93,6 +93,30 @@
     let derniereCategorie = "Plats"; // la dernière catégorie utilisée (pratique pour ajouter plusieurs boissons)
     let minuteur = null;
 
+    // ===== Son des nouvelles commandes =====
+    let audio = null, commandesConnues = null;   // null = premier chargement, pas de son
+    // Les navigateurs n'autorisent le son qu'après un premier toucher
+    function preparerSon() {
+      try {
+        audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+        if (audio.state === "suspended") audio.resume();
+      } catch (e) {}
+    }
+    document.addEventListener("click", preparerSon);
+    function sonner() {
+      if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+      preparerSon();
+      if (!audio) return;
+      [0, 0.25, 0.5, 1, 1.25, 1.5].forEach((debut, i) => {
+        const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + debut;
+        o.frequency.value = i % 3 === 2 ? 1320 : 880;
+        g.gain.setValueAtTime(0.5, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+        o.connect(g); g.connect(audio.destination);
+        o.start(t); o.stop(t + 0.23);
+      });
+    }
+
     // ===== 3. OUTILS =====
     const $ = id => document.getElementById(id);
     function echapper(t) {
@@ -156,7 +180,7 @@
     }
     function deconnecter() {
       clearInterval(minuteur);
-      sauverSession(null); resto = null; plats = []; commandes = []; onglet = "menu"; platEnEdition = null;
+      sauverSession(null); resto = null; plats = []; commandes = []; commandesConnues = null; onglet = "menu"; platEnEdition = null;
       afficher();
     }
 
@@ -191,6 +215,9 @@
     async function chargerCommandes() {
       commandes = await api("GET", "commandes?restaurant_id=eq." + resto.id +
         "&select=*,commande_lignes(*)&order=created_at.desc&limit=50");
+      const nouvelles = commandesConnues ? commandes.filter(c => c.statut === "recue" && !commandesConnues.has(c.id)) : [];
+      commandesConnues = new Set(commandes.map(c => c.id));
+      if (nouvelles.length) { sonner(); toast("Nouvelle commande !"); }
     }
 
     // ===== 7. AFFICHAGE =====
@@ -453,7 +480,7 @@
 
     // ---- 7e. Commandes
     function vueCommandes() {
-      let html = '<div class="rangee" style="margin-top:0"><button class="second" onclick="actualiserCommandes(true)">Actualiser</button></div>';
+      let html = '<div class="rangee" style="margin-top:0"><button class="second" onclick="actualiserCommandes(true)">Actualiser</button><button class="second" onclick="sonner()">Tester le son</button></div>';
       if (commandes.length === 0) html += '<p class="info">Aucune commande pour le moment.</p>';
       for (const c of commandes) {
         const heure = new Date(c.created_at).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -485,13 +512,16 @@
       try {
         await chargerCommandes();
         if (onglet === "commandes") vueTableau();
-        else if (resto) { const n = commandes.filter(c => c.statut === "recue").length; document.title = (n ? "(" + n + ") " : "") + "RESTO+ - Espace restaurant"; }
+        else if (resto) { const n = commandes.filter(c => c.statut === "recue").length;
+          const b = document.querySelector(".onglets button:nth-child(2)");
+          if (b) b.textContent = "Commandes" + (n ? " (" + n + ")" : "");
+          document.title = (n ? "(" + n + ") " : "") + "RESTO+ - Espace restaurant"; }
         if (manuel) toast("Commandes à jour");
       } catch (e) { if (manuel) toast("Erreur : " + e.message); }
     }
     function demarrerActualisation() {
       clearInterval(minuteur);
-      minuteur = setInterval(() => { if (session && resto && onglet === "commandes") actualiserCommandes(false); }, 30000);
+      minuteur = setInterval(() => { if (session && resto) actualiserCommandes(false); }, 20000);
     }
 
     // ---- 7f. Mon restaurant
