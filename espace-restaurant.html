@@ -218,6 +218,7 @@
           </label>
           <div id="msgAuth"></div>
           <button class="large" id="boutonAuth" onclick="valiAuth()">${insc ? "Créer mon compte" : "Se connecter"}</button>
+          ${insc ? "" : '<button class="lien" style="display:block" onclick="motDePasseOublie()">Mot de passe oublié ?</button>'}
           <button class="lien" onclick="changerMode()">${insc ? "J'ai déjà un compte : me connecter" : "Pas encore de compte : en créer un"}</button>
         </div>`;
     }
@@ -246,6 +247,43 @@
         msg.innerHTML = '<div class="erreur">' + echapper(e.message) + '</div>';
         bouton.disabled = false;
       }
+    }
+
+    // ---- Mot de passe oublié
+    async function motDePasseOublie() {
+      const email = $("email").value.trim(), msg = $("msgAuth");
+      if (!email) { msg.innerHTML = '<div class="erreur">Entrez d\'abord votre adresse e-mail, puis touchez « Mot de passe oublié ».</div>'; return; }
+      try {
+        await appelAuth("recover?redirect_to=" + encodeURIComponent(location.origin + location.pathname), { email });
+        msg.innerHTML = '<div class="alerte">Si un compte existe avec cette adresse, un e-mail vient d\'être envoyé. Ouvrez le lien qu\'il contient (regardez aussi les spams).</div>';
+      } catch (e) { msg.innerHTML = '<div class="erreur">' + echapper(e.message) + '</div>'; }
+    }
+    function vueNouveauMotDePasse(jetonRecuperation) {
+      $("app").innerHTML = `
+        <h2>Nouveau mot de passe</h2>
+        <div class="carte">
+          <label>Nouveau mot de passe (8 caractères minimum)<input id="nouveauMdp" type="password" autocomplete="new-password"></label>
+          <div id="msgMdp"></div>
+          <button class="large" id="boutonMdp">Enregistrer</button>
+        </div>`;
+      $("boutonMdp").onclick = async () => {
+        const mdp = $("nouveauMdp").value, msg = $("msgMdp");
+        if (mdp.length < 8) { msg.innerHTML = '<div class="erreur">Au moins 8 caractères.</div>'; return; }
+        $("boutonMdp").disabled = true;
+        try {
+          const r = await fetch(SUPABASE_URL + "/auth/v1/user", {
+            method: "PUT",
+            headers: { apikey: SUPABASE_CLE, Authorization: "Bearer " + jetonRecuperation, "Content-Type": "application/json" },
+            body: JSON.stringify({ password: mdp })
+          });
+          if (!r.ok) throw new Error();
+          sauverSession(null); modeAuth = "connexion"; vueConnexion();
+          toast("Mot de passe changé. Connectez-vous.");
+        } catch (e) {
+          msg.innerHTML = '<div class="erreur">Impossible de changer le mot de passe. Le lien a peut-être expiré, ou ce mot de passe est le même qu\'avant.</div>';
+          $("boutonMdp").disabled = false;
+        }
+      };
     }
 
     // ---- 7b. Creation du restaurant
@@ -496,6 +534,17 @@
 
     // ===== 8. DEMARRAGE =====
     (async function demarrer() {
+      // Retour depuis un lien reçu par e-mail
+      const retour = new URLSearchParams(location.hash.slice(1));
+      if (retour.get("type") === "recovery" && retour.get("access_token")) {
+        history.replaceState(null, "", location.pathname);
+        return vueNouveauMotDePasse(retour.get("access_token"));
+      }
+      if (retour.get("error_code")) {
+        history.replaceState(null, "", location.pathname);
+        afficher(); toast("Ce lien a expiré. Demandez-en un nouveau.");
+        return;
+      }
       chargerSession();
       if (session) {
         try { await chargerTout(); demarrerActualisation(); }
