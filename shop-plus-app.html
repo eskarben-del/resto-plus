@@ -44,7 +44,7 @@
 </head>
 <body>
   <div class="page">
-    <p style="margin:12px 0 0"><a href="index.html#commander" style="color:#0a0a0a">← Restaurants</a></p>
+    <p style="margin:12px 0 0"><a href="index.html#commander" style="display:inline-block;color:#000;font-size:20px;font-weight:bold;text-decoration:none;padding:8px 8px 8px 0"><span style="font-size:34px;vertical-align:-4px">←</span> Restaurants</a></p>
     <header>
       <svg viewBox="0 0 240 240" aria-hidden="true">
         <defs><linearGradient id="or" x1="0" y1="0" x2="1" y2="1">
@@ -155,7 +155,8 @@
         <input id="nom" placeholder="Votre nom">
         <input id="telephone" type="tel" placeholder="Votre téléphone">
         <input id="adresse" placeholder="Adresse ou repère (ex : près de la pharmacie)">
-        <button id="commander" onclick="commander()">Commander</button>`;
+        <button id="commander" onclick="commander()">Commander</button>
+        <div id="confirmation"></div>`;
       document.getElementById("contenu").innerHTML = html;
       afficherPanier();
     }
@@ -217,11 +218,18 @@
         bouton.disabled = false; bouton.textContent = "Commander";
         return;
       }
-      window.open("https://wa.me/" + restaurant.telephone_whatsapp + "?text=" + encodeURIComponent(message), "_blank");
+      const lienWhatsApp = "https://wa.me/" + restaurant.telephone_whatsapp + "?text=" + encodeURIComponent(message);
+      window.open(lienWhatsApp, "_blank");
       for (const k in quantites) delete quantites[k];
       afficherPanier();
       bouton.disabled = false; bouton.textContent = "Commander";
-      alert("Commande enregistrée. Terminez l'envoi dans WhatsApp.");
+      // Confirmation dans la page, avec un bouton au cas où WhatsApp ne s'est pas ouvert
+      const zoneConf = document.getElementById("confirmation");
+      zoneConf.innerHTML = `<div style="background:#e3f1e4;border:1px solid #23714a;border-radius:8px;padding:14px;margin-top:14px;text-align:center">
+        <strong>Commande enregistrée ✓</strong>
+        <p style="margin:8px 0 12px">Si le message n'est pas encore envoyé, terminez dans WhatsApp.</p>
+        <a href="${echapper(lienWhatsApp)}" target="_blank" style="display:block;background:#23714a;color:#fff;padding:12px;border-radius:6px;font-weight:bold;text-decoration:none">Envoyer sur WhatsApp</a></div>`;
+      zoneConf.scrollIntoView({ block: "nearest" });
     }
 
     demarrer();
