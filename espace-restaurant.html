@@ -87,7 +87,7 @@
     let resto = null;            // son restaurant
     let plats = [];              // ses plats
     let commandes = [];          // ses commandes
-    let sommes = { total: 0, nombre: 0, jour: 0, nombreJour: 0 };   // sans les commandes annulées
+    let sommes = { total: 0, nombre: 0, jour: 0, nombreJour: 0, paye: 0, payeJour: 0 };   // sans les commandes annulées
     let onglet = "menu";         // menu | commandes | restaurant
     let modeAuth = "connexion";  // connexion | inscription
     let platEnEdition = null;    // le plat qu'on modifie (ou null)
@@ -181,7 +181,7 @@
     }
     function deconnecter() {
       clearInterval(minuteur);
-      sauverSession(null); resto = null; plats = []; commandes = []; commandesConnues = null; sommes = { total: 0, nombre: 0, jour: 0, nombreJour: 0 }; onglet = "menu"; platEnEdition = null;
+      sauverSession(null); resto = null; plats = []; commandes = []; commandesConnues = null; sommes = { total: 0, nombre: 0, jour: 0, nombreJour: 0, paye: 0, payeJour: 0 }; onglet = "menu"; platEnEdition = null;
       afficher();
     }
 
@@ -224,14 +224,18 @@
 
     // Totaux sur TOUTES les commandes (la liste, elle, n'affiche que les 50 dernières)
     async function chargerSommes() {
-      const s = { total: 0, nombre: 0, jour: 0, nombreJour: 0 };
+      const s = { total: 0, nombre: 0, jour: 0, nombreJour: 0, paye: 0, payeJour: 0 };
       const aujourdhui = new Date().toDateString();
       for (let debut = 0; ; debut += 1000) {
         const page = await api("GET", "commandes?restaurant_id=eq." + resto.id +
-          "&statut=neq.annulee&select=total,created_at&order=created_at.asc,id.asc&limit=1000&offset=" + debut);
+          "&statut=neq.annulee&select=total,created_at,paye&order=created_at.asc,id.asc&limit=1000&offset=" + debut);
         for (const c of page) {
           s.total += c.total; s.nombre++;
-          if (new Date(c.created_at).toDateString() === aujourdhui) { s.jour += c.total; s.nombreJour++; }
+          if (c.paye) s.paye += c.total;
+          if (new Date(c.created_at).toDateString() === aujourdhui) {
+            s.jour += c.total; s.nombreJour++;
+            if (c.paye) s.payeJour += c.total;
+          }
         }
         if (page.length < 1000) break;
       }
@@ -516,8 +520,13 @@
       let html = '<div class="rangee" style="margin-top:0"><button class="second" onclick="actualiserCommandes(true)">Actualiser</button></div>';
       html += `
         <div class="carte" style="margin-top:12px">
-          <div class="cmd-tete"><span>Aujourd'hui (${sommes.nombreJour})</span><strong>${formater(sommes.jour)}</strong></div>
-          <div class="cmd-tete" style="margin-top:8px"><span>Total général (${sommes.nombre})</span><strong>${formater(sommes.total)}</strong></div>
+          <strong>Aujourd'hui (${sommes.nombreJour})</strong>
+          <div class="cmd-tete"><span>Total des commandes</span><strong>${formater(sommes.jour)}</strong></div>
+          <div class="cmd-tete" style="color:#1c5c3b"><span>Total payé</span><strong>${formater(sommes.payeJour)}</strong></div>
+          <hr style="border:0;border-top:1px solid #d8c8a4">
+          <strong>Général (${sommes.nombre})</strong>
+          <div class="cmd-tete"><span>Total des commandes</span><strong>${formater(sommes.total)}</strong></div>
+          <div class="cmd-tete" style="color:#1c5c3b"><span>Total payé</span><strong>${formater(sommes.paye)}</strong></div>
           <p class="info">Commandes annulées non comptées.</p>
         </div>`;
       if (commandes.length === 0) html += '<p class="info">Aucune commande pour le moment.</p>';
@@ -525,11 +534,14 @@
         const heure = new Date(c.created_at).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
         const tel = String(c.client_telephone || "").replace(/[^\d+]/g, "");
         html += `
-          <div class="carte">
+          <div class="carte"${c.paye ? ' style="background:#d5ecd6;border:2px solid #23714a"' : ""}>
             <div class="cmd-tete"><strong>${echapper(c.client_nom)}</strong><span class="cmd-heure">${heure}</span></div>
             <p class="info">${echapper(c.adresse)}${tel ? ' - <a href="tel:' + tel + '">' + echapper(c.client_telephone) + "</a>" : ""}</p>
             ${(c.commande_lignes || []).map(l => `<div class="ligne-cmd">${echapper(l.plat_nom)} x ${l.quantite}</div>`).join("")}
             <div class="total">${formater(c.total)}</div>
+            ${c.paye
+              ? `<div class="rangee" style="align-items:center;justify-content:space-between"><strong style="color:#1c5c3b">Payée ✓</strong><button class="second" onclick="marquerPaye('${c.id}', false)">Annuler le paiement</button></div>`
+              : c.statut === "annulee" ? "" : `<button class="large" style="margin-top:10px" onclick="marquerPaye('${c.id}', true)">Payer</button>`}
             <label>Statut
               <select onchange="changerStatut('${c.id}', this.value)">
                 ${Object.entries(STATUTS).map(([k, v]) => `<option value="${k}" ${k === c.statut ? "selected" : ""}>${v}</option>`).join("")}
@@ -538,6 +550,16 @@
           </div>`;
       }
       $("contenu").innerHTML = html;
+    }
+    async function marquerPaye(id, paye) {
+      if (!paye && !confirm("Retirer la mention « Payée » de cette commande ?")) return;
+      try {
+        await api("PATCH", "commandes?id=eq." + id, { paye });
+        const c = commandes.find(x => x.id === id); if (c) c.paye = paye;
+        await chargerSommes();
+        if (onglet === "commandes") vueTableau();
+        toast(paye ? "Commande payée" : "Paiement retiré");
+      } catch (e) { toast("Erreur : " + e.message); }
     }
     async function changerStatut(id, statut) {
       try {
