@@ -205,11 +205,12 @@
         const q = quantites[i];
         if (q) {
           total += q * p.prix;
-          message += "- " + p.nom + " x " + q + "\n";
+          // *texte* = gras dans WhatsApp ; un numéro par plat pour n'en oublier aucun
+          message += (lignes.length + 1) + ". *" + q + " x " + p.nom.replace(/\*/g, "").trim() + "*\n";
           lignes.push({ commande_id: id, plat_nom: p.nom, prix: p.prix, quantite: q });
         }
       });
-      message += "Total : " + formater(total) + "\nClient : " + nom;
+      message += "\nNombre de plats différents : " + lignes.length + "\n*Total : " + formater(total) + "*\nClient : " + nom;
       if (tel) message += " (" + tel + ")";
       message += "\nAdresse : " + adresse;
 
