@@ -98,7 +98,13 @@
         headers: { ...ENTETES, "Content-Type": "application/json", Prefer: "return=minimal" },
         body: JSON.stringify(donnees)
       });
-      if (!r.ok) throw new Error("Envoi impossible (" + r.status + ")");
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        const e = new Error("Envoi impossible (" + r.status + ")");
+        // P0001 : message écrit par nos règles (limite, restaurant fermé, plat indisponible)
+        if (d.code === "P0001") e.pourClient = d.message;
+        throw e;
+      }
     }
 
     // L'abonnement est valable jusqu'à la date incluse (heure de Ouagadougou = UTC)
@@ -159,9 +165,10 @@
       }
       html += `<h2 class="categorie">Votre commande</h2>
         <div class="panier"><div id="panier"></div><p id="total"></p></div>
-        <input id="nom" placeholder="Votre nom">
-        <input id="telephone" type="tel" placeholder="Votre téléphone">
-        <input id="adresse" placeholder="Adresse ou repère (ex : près de la pharmacie)">
+        <input id="nom" maxlength="60" placeholder="Votre nom">
+        <input id="telephone" maxlength="25" type="tel" placeholder="Votre téléphone">
+        <input id="adresse" maxlength="200" placeholder="Adresse ou repère (ex : près de la pharmacie)">
+        <p class="info" style="font-size:12px;margin-top:8px">Votre nom, votre téléphone et votre adresse sont transmis au restaurant pour traiter la commande.</p>
         <button id="commander" onclick="commander()">Commander</button>
         <div id="confirmation"></div>`;
       document.getElementById("contenu").innerHTML = html;
@@ -222,7 +229,7 @@
         await envoyer("commande_lignes", lignes);
       } catch (e) {
         console.error(e);
-        alert("La commande n'a pas pu être enregistrée. Réessayez dans un instant.");
+        alert(e.pourClient || "La commande n'a pas pu être enregistrée. Réessayez dans un instant.");
         bouton.disabled = false; bouton.textContent = "Commander";
         return;
       }

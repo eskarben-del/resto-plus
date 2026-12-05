@@ -267,7 +267,7 @@
           </label>
           <div id="msgAuth"></div>
           <button class="large" id="boutonAuth" onclick="valiAuth()">${insc ? "Créer mon compte" : "Se connecter"}</button>
-          ${insc ? "" : '<button class="lien" style="display:block" onclick="motDePasseOublie()">Mot de passe oublié ?</button>'}
+          ${insc ? "" : '<button class="lien" style="display:block" onclick="aideMotDePasse()">Mot de passe oublié ?</button>'}
           <button class="lien" onclick="changerMode()">${insc ? "J'ai déjà un compte : me connecter" : "Pas encore de compte : en créer un"}</button>
         </div>`;
     }
@@ -299,6 +299,10 @@
     }
 
     // ---- Mot de passe oublié
+    // Tant que l'envoi d'e-mails n'est pas configuré, on oriente vers l'assistance
+    function aideMotDePasse() {
+      $("msgAuth").innerHTML = '<div class="alerte">Mot de passe oublié ? Contactez l\'assistance RESTO+ au <a href="tel:+22656466915">56 46 69 15</a>.</div>';
+    }
     async function motDePasseOublie() {
       const email = $("email").value.trim(), msg = $("msgAuth");
       if (!email) { msg.innerHTML = '<div class="erreur">Entrez d\'abord votre adresse e-mail, puis touchez « Mot de passe oublié ».</div>'; return; }
