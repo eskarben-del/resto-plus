@@ -125,6 +125,11 @@
           "&select=id,categorie,nom,description,prix&order=categorie.desc,created_at.asc");
         document.title = restaurant.nom + " - RESTO+";
         dessiner();
+        // Historique des 3 derniers restaurants visités, gardé sur ce téléphone seulement
+        try {
+          const vus = JSON.parse(localStorage.getItem("restoplus_visites") || "[]").filter(s => s !== SLUG);
+          localStorage.setItem("restoplus_visites", JSON.stringify([SLUG, ...vus].slice(0, 3)));
+        } catch (e) {}
       } catch (e) {
         zone.innerHTML = '<div class="erreur">Impossible de charger le menu. Vérifiez votre connexion et réessayez.</div>';
         console.error(e);

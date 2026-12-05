@@ -48,6 +48,7 @@
     </div>
     <div id="commande" hidden>
       <p><a href="#" style="color:#0a0a0a">← Retour</a></p>
+      <div id="recents"></div>
       <h2>Choisissez un restaurant</h2>
       <div id="liste"><p>Chargement des restaurants…</p></div>
     </div>
@@ -67,8 +68,14 @@
           { headers: { apikey: SUPABASE_CLE, Authorization: "Bearer " + SUPABASE_CLE } });
         if (!r.ok) throw new Error(r.status);
         const restos = await r.json();
-        zone.innerHTML = restos.map(x => `<a class="carte" href="shop-plus-app.html?r=${encodeURIComponent(x.slug)}">
-          <strong>${echapper(x.nom)}${x.lieu ? " - " + echapper(x.lieu) : ""}</strong><span>${echapper(x.description)}</span></a>`).join("")
+        const carte = x => `<a class="carte" href="shop-plus-app.html?r=${encodeURIComponent(x.slug)}">
+          <strong>${echapper(x.nom)}${x.lieu ? " - " + echapper(x.lieu) : ""}</strong><span>${echapper(x.description)}</span></a>`;
+        // Seuls les restaurants encore actifs et abonnés apparaissent dans l'historique
+        let vus = [];
+        try { vus = JSON.parse(localStorage.getItem("restoplus_visites") || "[]"); } catch (e) {}
+        const recents = Array.isArray(vus) ? vus.map(s => restos.find(x => x.slug === s)).filter(Boolean) : [];
+        document.getElementById("recents").innerHTML = recents.length ? "<h2>Récemment visités</h2>" + recents.map(carte).join("") : "";
+        zone.innerHTML = restos.map(carte).join("")
           || "<p>Aucun restaurant disponible pour le moment.</p>";
       } catch (e) {
         zone.innerHTML = "<p>Impossible de charger les restaurants. Vérifiez votre connexion.</p>";
@@ -94,6 +101,7 @@
     }
     addEventListener("hashchange", montrer);
     montrer();
+    addEventListener("pageshow", e => { if (e.persisted) montrer(); });
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   </script>
 </body>
