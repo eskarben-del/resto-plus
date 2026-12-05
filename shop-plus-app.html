@@ -40,6 +40,11 @@
     #commander { width:100%; margin-top:14px; padding:14px; font-size:16px; text-transform:uppercase; letter-spacing:2px; }
     .erreur { background:#f6dcd6; border:1px solid #a8372c; padding:12px; border-radius:8px; margin-top:16px; }
     footer { text-align:center; color:var(--gris); font-size:12px; margin-top:28px; }
+    #barre { position:sticky; top:0; z-index:5; width:100%; margin-top:10px; padding:14px; display:flex; justify-content:space-between; gap:10px; background:#0a0a0a; color:#fff; border-radius:0 0 10px 10px; font-size:16px; letter-spacing:0; }
+    #barre:hover { filter:none; }
+    button.pris { background:#23714a; color:#fff; }
+    button.flash { transform:scale(1.12); background:#23714a; color:#fff; }
+    button[id^="ajout-"] { transition:transform .15s; min-width:104px; padding:12px 14px; }
   </style>
 </head>
 <body>
@@ -144,7 +149,7 @@
 
     // ===== 4. DESSINER LA PAGE =====
     function dessiner() {
-      let html = `<div class="resto"><h2>${echapper(restaurant.nom)}</h2>${restaurant.lieu ? "<p>" + echapper(restaurant.lieu) + "</p>" : ""}<p>${echapper(restaurant.description)}</p></div>`;
+      let html = `<button id="barre" type="button" onclick="document.getElementById('panier').scrollIntoView({behavior:'smooth', block:'center'})"></button><div class="resto"><h2>${echapper(restaurant.nom)}</h2>${restaurant.lieu ? "<p>" + echapper(restaurant.lieu) + "</p>" : ""}<p>${echapper(restaurant.description)}</p></div>`;
       if (restaurant.paiement_numero) {
         html += `<div style="background:var(--carte);border:2px solid var(--or);border-radius:10px;padding:12px;margin-top:14px;text-align:center">
           <div>Paiement par ${echapper(restaurant.paiement_operateur || "Mobile Money")}</div>
@@ -159,7 +164,7 @@
           if (p.categorie === cat) {
             html += `<div class="plat"><div><h3>${echapper(p.nom)}</h3><p>${echapper(p.description)}</p></div>
               <div class="droite"><span class="prix">${formater(p.prix)}</span>
-              <button onclick="changer(${i},1)">Ajouter</button></div></div>`;
+              <button id="ajout-${i}" onclick="ajouter(${i})">Ajouter</button></div></div>`;
           }
         });
       }
@@ -173,6 +178,15 @@
         <div id="confirmation"></div>`;
       document.getElementById("contenu").innerHTML = html;
       afficherPanier();
+    }
+
+    // Retour visible (et vibration) à chaque ajout
+    function ajouter(i) {
+      changer(i, 1);
+      if (navigator.vibrate) navigator.vibrate(60);
+      const b = document.getElementById("ajout-" + i);
+      b.classList.add("flash");
+      setTimeout(() => b.classList.remove("flash"), 250);
     }
 
     function changer(i, d) {
@@ -194,6 +208,13 @@
       });
       document.getElementById("panier").innerHTML = html || '<p class="vide">Votre panier est vide.</p>';
       document.getElementById("total").textContent = "Total : " + formater(total);
+      let articles = 0;
+      plats.forEach((p, i) => {
+        const q = quantites[i] || 0, b = document.getElementById("ajout-" + i);
+        articles += q;
+        if (b) { b.textContent = q ? "Ajouté ✓ " + q : "Ajouter"; b.classList.toggle("pris", q > 0); }
+      });
+      document.getElementById("barre").innerHTML = `<span>Votre commande : <strong>${articles}</strong></span><strong>${formater(total)} ▼</strong>`;
     }
 
     // ===== 5. ENVOYER LA COMMANDE =====
