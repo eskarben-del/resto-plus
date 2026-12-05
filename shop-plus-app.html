@@ -111,7 +111,7 @@
       const zone = document.getElementById("contenu");
       try {
         const resultat = await lire("restaurants?slug=eq." + encodeURIComponent(SLUG) +
-          "&select=id,nom,description,telephone_whatsapp,abonnement_jusqua,lieu");
+          "&select=id,nom,description,telephone_whatsapp,abonnement_jusqua,lieu,paiement_operateur,paiement_numero,paiement_nom");
         if (resultat.length === 0) {
           zone.innerHTML = '<div class="erreur">Ce restaurant est introuvable.</div>';
           return;
@@ -139,6 +139,13 @@
     // ===== 4. DESSINER LA PAGE =====
     function dessiner() {
       let html = `<div class="resto"><h2>${echapper(restaurant.nom)}</h2>${restaurant.lieu ? "<p>" + echapper(restaurant.lieu) + "</p>" : ""}<p>${echapper(restaurant.description)}</p></div>`;
+      if (restaurant.paiement_numero) {
+        html += `<div style="background:var(--carte);border:2px solid var(--or);border-radius:10px;padding:12px;margin-top:14px;text-align:center">
+          <div>Paiement par ${echapper(restaurant.paiement_operateur || "Mobile Money")}</div>
+          <a href="tel:${echapper(restaurant.paiement_numero.replace(/[^0-9+]/g, ""))}" style="display:block;color:#000;font-size:24px;font-weight:bold;margin:4px 0;text-decoration:none">${echapper(restaurant.paiement_numero)}</a>
+          ${restaurant.paiement_nom ? "<div>Au nom de <strong>" + echapper(restaurant.paiement_nom) + "</strong></div>" : ""}
+        </div>`;
+      }
       const categories = [...new Set(plats.map(p => p.categorie))];
       for (const cat of categories) {
         html += `<h2 class="categorie">${echapper(cat)}</h2>`;
