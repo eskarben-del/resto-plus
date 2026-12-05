@@ -87,6 +87,7 @@
     let resto = null;            // son restaurant
     let plats = [];              // ses plats
     let commandes = [];          // ses commandes
+    let sommes = { total: 0, nombre: 0, jour: 0, nombreJour: 0 };   // sans les commandes annulées
     let onglet = "menu";         // menu | commandes | restaurant
     let modeAuth = "connexion";  // connexion | inscription
     let platEnEdition = null;    // le plat qu'on modifie (ou null)
@@ -180,7 +181,7 @@
     }
     function deconnecter() {
       clearInterval(minuteur);
-      sauverSession(null); resto = null; plats = []; commandes = []; commandesConnues = null; onglet = "menu"; platEnEdition = null;
+      sauverSession(null); resto = null; plats = []; commandes = []; commandesConnues = null; sommes = { total: 0, nombre: 0, jour: 0, nombreJour: 0 }; onglet = "menu"; platEnEdition = null;
       afficher();
     }
 
@@ -218,6 +219,23 @@
       const nouvelles = commandesConnues ? commandes.filter(c => c.statut === "recue" && !commandesConnues.has(c.id)) : [];
       commandesConnues = new Set(commandes.map(c => c.id));
       if (nouvelles.length) { sonner(); toast("Nouvelle commande !"); }
+      await chargerSommes();
+    }
+
+    // Totaux sur TOUTES les commandes (la liste, elle, n'affiche que les 50 dernières)
+    async function chargerSommes() {
+      const s = { total: 0, nombre: 0, jour: 0, nombreJour: 0 };
+      const aujourdhui = new Date().toDateString();
+      for (let debut = 0; ; debut += 1000) {
+        const page = await api("GET", "commandes?restaurant_id=eq." + resto.id +
+          "&statut=neq.annulee&select=total,created_at&order=created_at.asc,id.asc&limit=1000&offset=" + debut);
+        for (const c of page) {
+          s.total += c.total; s.nombre++;
+          if (new Date(c.created_at).toDateString() === aujourdhui) { s.jour += c.total; s.nombreJour++; }
+        }
+        if (page.length < 1000) break;
+      }
+      sommes = s;
     }
 
     // ===== 7. AFFICHAGE =====
@@ -481,6 +499,12 @@
     // ---- 7e. Commandes
     function vueCommandes() {
       let html = '<div class="rangee" style="margin-top:0"><button class="second" onclick="actualiserCommandes(true)">Actualiser</button><button class="second" onclick="sonner()">Tester le son</button></div>';
+      html += `
+        <div class="carte" style="margin-top:12px">
+          <div class="cmd-tete"><span>Aujourd'hui (${sommes.nombreJour})</span><strong>${formater(sommes.jour)}</strong></div>
+          <div class="cmd-tete" style="margin-top:8px"><span>Total général (${sommes.nombre})</span><strong>${formater(sommes.total)}</strong></div>
+          <p class="info">Commandes annulées non comptées.</p>
+        </div>`;
       if (commandes.length === 0) html += '<p class="info">Aucune commande pour le moment.</p>';
       for (const c of commandes) {
         const heure = new Date(c.created_at).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -505,6 +529,7 @@
         await api("PATCH", "commandes?id=eq." + id, { statut });
         const c = commandes.find(x => x.id === id); if (c) c.statut = statut;
         toast("Statut : " + STATUTS[statut]);
+        await chargerSommes();
         vueTableau();
       } catch (e) { toast("Erreur : " + e.message); await actualiserCommandes(true); }
     }
