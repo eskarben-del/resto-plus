@@ -364,6 +364,19 @@
             <p class="info">Ce prix est ajouté automatiquement à chaque commande. Le client le voit avant de commander. 0 = livraison gratuite.</p>
           </div>`;
     }
+    async function verifierPiece() {
+      try {
+        const t = await jeton();
+        const r = await fetch(SUPABASE_URL + "/storage/v1/object/list/pieces", {
+          method: "POST", headers: { apikey: SUPABASE_CLE, Authorization: "Bearer " + t, "Content-Type": "application/json" },
+          body: JSON.stringify({ prefix: session.user_id, limit: 10 })
+        });
+        const noms = (await r.json()).map(f => f.name);
+        const ok = noms.includes("recto.jpg") && noms.includes("verso.jpg");
+        const z = $("etatPiece"); if (!z) return;
+        z.innerHTML = ok ? '<span class="badge ok">Fournie ✓</span> Vous pouvez la remplacer ci-dessous.' : '<span class="badge">Non fournie</span> Ajoutez le recto et le verso.';
+      } catch (e) { const z = $("etatPiece"); if (z) z.textContent = ""; }
+    }
     function urlPhoto(r, i) { return SUPABASE_URL + "/storage/v1/object/public/photos/" + r.owner_id + "/photo" + i + ".jpg?v=" + (r.photos_v || 0); }
     function majLivraison(p) { $(p + "LivBloc").style.display = $(p + "Liv").value === "oui" ? "" : "none"; }
     function lireLivraison(p) {
@@ -674,6 +687,11 @@
           <label>Numéro WhatsApp des commandes<input id="mTel" type="tel" inputmode="tel" value="${echapper(resto.telephone_whatsapp)}"></label>
           ${champsPaiement("m", resto)}
           ${champsLivraison("m", resto)}
+          <p style="margin:18px 0 0"><strong>Pièce d'identité du gérant</strong></p>
+          <p class="info" id="etatPiece">Vérification…</p>
+          <p class="info">Recto et verso. Privée : seul l'administrateur de RESTO+ peut la voir, jamais les clients.</p>
+          <label>Recto<input id="mRecto" type="file" accept="image/*"></label>
+          <label>Verso<input id="mVerso" type="file" accept="image/*"></label>
           <p style="margin:18px 0 0"><strong>Photos du restaurant</strong> (vues par les clients)</p>
           ${resto.nb_photos ? `<div style="display:flex;gap:8px;margin-top:8px">${[1, 2].slice(0, resto.nb_photos).map(i => `<img src="${urlPhoto(resto, i)}" alt="" style="width:50%;height:90px;object-fit:cover;border-radius:8px">`).join("")}</div>` : '<p class="info">Aucune photo pour le moment.</p>'}
           <label>Remplacer par de nouvelles photos (2 maximum)<input id="mPhotos" type="file" accept="image/*" multiple></label>
@@ -689,6 +707,7 @@
         </div>
         <p class="info">Connecté : ${echapper(session.email)}</p>
         <button class="second" onclick="deconnecter()">Se déconnecter</button>`;
+      verifierPiece();
     }
     async function sauverResto() {
       const lieu = $("mLieu").value.trim(), nom = $("mNom").value.trim(), description = $("mDesc").value.trim(), tel = normaliserTelephone($("mTel").value);
@@ -697,8 +716,11 @@
       if (tel.length < 11) { msg.innerHTML = '<div class="erreur">Numéro WhatsApp invalide.</div>'; return; }
       const liv = lireLivraison("m");
       if (!livraisonValide(liv)) { msg.innerHTML = '<div class="erreur">Indiquez le prix de la livraison (0 si gratuite).</div>'; return; }
+      const recto = $("mRecto").files[0], verso = $("mVerso").files[0];
+      if (!!recto !== !!verso) { msg.innerHTML = '<div class="erreur">Pour la pièce d\'identité, ajoutez le recto ET le verso.</div>'; return; }
       $("boutonResto").disabled = true;
       try {
+        if (recto && verso) { await envoyerPiece("recto", await reduirePhoto(recto)); await envoyerPiece("verso", await reduirePhoto(verso)); }
         const paiement = { ...lirePaiement("m"), livraison: liv.livraison, frais_livraison: liv.frais_livraison };
         const nouvelles = Array.from($("mPhotos").files || []);
         if (nouvelles.length) {
