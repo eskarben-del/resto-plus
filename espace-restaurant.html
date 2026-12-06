@@ -601,6 +601,7 @@
             <p class="info">${echapper(c.adresse)}${tel ? ' - <a href="tel:' + tel + '">' + echapper(c.client_telephone) + "</a>" : ""}</p>
             ${(c.commande_lignes || []).map(l => `<div class="ligne-cmd">${echapper(l.plat_nom)} x ${l.quantite}</div>`).join("")}
             ${c.frais_livraison > 0 ? `<div class="ligne-cmd">Livraison : ${formater(c.frais_livraison)}</div>` : ""}
+            ${resto.livraison && !c.livraison_demandee ? '<div class="ligne-cmd"><strong>À récupérer au restaurant</strong></div>' : ""}
             <div class="total">${formater(c.total)}</div>
             ${c.paye
               ? `<div class="rangee" style="align-items:center;justify-content:space-between"><strong style="color:#1c5c3b">Payée ✓</strong><button class="second" onclick="marquerPaye('${c.id}', false)">Annuler le paiement</button></div>`

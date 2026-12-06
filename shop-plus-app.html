@@ -84,6 +84,7 @@
 
     let restaurant = null;
     let plats = [];
+    let livre = true;       // true = livraison, false = le client vient chercher
     const quantites = {};   // index du plat -> quantité
 
     // ===== 2. OUTILS =====
@@ -174,6 +175,9 @@
       }
       html += `<h2 class="categorie">Votre commande</h2>
         <div class="panier"><div id="panier"></div><p id="total"></p></div>
+        ${restaurant.livraison ? `<div style="display:flex;gap:8px;margin-top:14px">
+          <button id="choixLivre" type="button" onclick="choisirMode(true)" style="flex:1;padding:14px 8px"></button>
+          <button id="choixRetrait" type="button" onclick="choisirMode(false)" style="flex:1;padding:14px 8px">Je viens chercher</button></div>` : ""}
         <input id="nom" maxlength="60" placeholder="Votre nom">
         <input id="telephone" maxlength="25" type="tel" placeholder="Votre téléphone">
         <input id="adresse" maxlength="200" placeholder="Adresse ou repère (ex : près de la pharmacie)">
@@ -182,6 +186,20 @@
         <div id="confirmation"></div>`;
       document.getElementById("contenu").innerHTML = html;
       afficherPanier();
+    }
+
+    function choisirMode(l) {
+      livre = l;
+      afficherPanier();
+    }
+    function majChoix() {
+      const a = document.getElementById("choixLivre"), b = document.getElementById("choixRetrait");
+      if (!a) return;
+      const f = restaurant.frais_livraison;
+      a.textContent = "Me faire livrer" + (f > 0 ? " (+ " + formater(f) + ")" : " (gratuit)");
+      for (const [x, actif] of [[a, livre], [b, !livre]]) { x.style.background = actif ? "#0a0a0a" : "#e4d9bd"; x.style.color = actif ? "#fff" : "#0a0a0a"; }
+      const ad = document.getElementById("adresse");
+      ad.placeholder = livre ? "Adresse ou repère (ex : près de la pharmacie)" : "Adresse (facultatif : vous venez au restaurant)";
     }
 
     // Retour visible (et vibration) à chaque ajout
@@ -211,10 +229,11 @@
         }
       });
       document.getElementById("panier").innerHTML = html || '<p class="vide">Votre panier est vide.</p>';
-      const liv = (restaurant.livraison && total > 0) ? restaurant.frais_livraison : 0;
+      const liv = (restaurant.livraison && livre && total > 0) ? restaurant.frais_livraison : 0;
       total += liv;
       document.getElementById("total").innerHTML = (restaurant.livraison && Object.keys(quantites).length
-        ? '<span style="display:block;font-size:14px;font-family:Arial,sans-serif;color:#0a0a0a">Livraison : ' + (liv > 0 ? "+ " + formater(liv) : "gratuite") + "</span>" : "") + "Total : " + formater(total);
+        ? '<span style="display:block;font-size:14px;font-family:Arial,sans-serif;color:#0a0a0a">' + (livre ? "Livraison : " + (liv > 0 ? "+ " + formater(liv) : "gratuite") : "À récupérer au restaurant : pas de frais") + "</span>" : "") + "Total : " + formater(total);
+      majChoix();
       let articles = 0;
       plats.forEach((p, i) => {
         const q = quantites[i] || 0, b = document.getElementById("ajout-" + i);
@@ -231,7 +250,8 @@
       const tel = document.getElementById("telephone").value.trim();
       const adresse = document.getElementById("adresse").value.trim();
       if (Object.keys(quantites).length === 0) { alert("Votre panier est vide."); return; }
-      if (!nom || !adresse) { alert("Merci d'indiquer votre nom et votre adresse."); return; }
+      const livraisonDemandee = !!restaurant.livraison && livre;
+      if (!nom || (!adresse && livraisonDemandee) || (!adresse && !restaurant.livraison)) { alert("Merci d'indiquer votre nom et votre adresse."); return; }
 
       let total = 0, message = "Nouvelle commande - " + restaurant.nom + "\n";
       const lignes = [];
@@ -245,19 +265,20 @@
           lignes.push({ commande_id: id, plat_nom: p.nom, prix: p.prix, quantite: q });
         }
       });
-      const livraison = restaurant.livraison ? restaurant.frais_livraison : 0;
+      const livraison = livraisonDemandee ? restaurant.frais_livraison : 0;
       total += livraison;
       message += "\nNombre de plats différents : " + lignes.length;
-      if (restaurant.livraison) message += "\nLivraison : " + (livraison > 0 ? formater(livraison) : "gratuite");
+      if (restaurant.livraison) message += livraisonDemandee ? "\nLivraison : " + (livraison > 0 ? formater(livraison) : "gratuite") : "\n*À RÉCUPÉRER AU RESTAURANT* (pas de livraison)";
       message += "\n*Total : " + formater(total) + "*\nClient : " + nom;
       if (tel) message += " (" + tel + ")";
-      message += "\nAdresse : " + adresse;
+      message += livraisonDemandee || adresse ? "\nAdresse : " + (adresse || "-") : "";
 
       const bouton = document.getElementById("commander");
       bouton.disabled = true; bouton.textContent = "Envoi…";
       try {
         await envoyer("commandes", { id, restaurant_id: restaurant.id, client_nom: nom,
-          client_telephone: tel || null, adresse, total });
+          client_telephone: tel || null, adresse: adresse || "Retrait au restaurant", total,
+          livraison_demandee: livraisonDemandee });
         await envoyer("commande_lignes", lignes);
       } catch (e) {
         console.error(e);
