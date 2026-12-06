@@ -364,6 +364,7 @@
             <p class="info">Ce prix est ajouté automatiquement à chaque commande. Le client le voit avant de commander. 0 = livraison gratuite.</p>
           </div>`;
     }
+    function urlPhoto(r, i) { return SUPABASE_URL + "/storage/v1/object/public/photos/" + r.owner_id + "/photo" + i + ".jpg?v=" + (r.photos_v || 0); }
     function majLivraison(p) { $(p + "LivBloc").style.display = $(p + "Liv").value === "oui" ? "" : "none"; }
     function lireLivraison(p) {
       const oui = $(p + "Liv").value === "oui";
@@ -390,14 +391,20 @@
         img.src = url;
       });
     }
-    async function envoyerPiece(nom, blob) {
+    async function envoyerPiece(nom, blob, dossier) {
       const t = await jeton();
-      const r = await fetch(SUPABASE_URL + "/storage/v1/object/pieces/" + session.user_id + "/" + nom + ".jpg", {
+      const r = await fetch(SUPABASE_URL + "/storage/v1/object/" + (dossier || "pieces") + "/" + session.user_id + "/" + nom + ".jpg", {
         method: "POST",
         headers: { apikey: SUPABASE_CLE, Authorization: "Bearer " + t, "Content-Type": "image/jpeg", "x-upsert": "true" },
         body: blob
       });
-      if (!r.ok) throw new Error("Envoi de la pièce d'identité impossible. Réessayez.");
+      if (!r.ok) throw new Error("Envoi de la photo impossible. Réessayez.");
+    }
+    // Photos publiques du restaurant : jusqu'à 2, rangées dans l'ordre (photo1, photo2)
+    async function envoyerPhotos(fichiers) {
+      const liste = fichiers.filter(Boolean).slice(0, 2);
+      for (let i = 0; i < liste.length; i++) await envoyerPiece("photo" + (i + 1), await reduirePhoto(liste[i]), "photos");
+      return liste.length;
     }
 
     // ---- 7b. Creation du restaurant
@@ -418,7 +425,7 @@
           <label>Recto (face avec la photo)<input id="rRecto" type="file" accept="image/*"></label>
           <label>Verso (l'autre face)<input id="rVerso" type="file" accept="image/*"></label>
           <p style="margin:18px 0 0"><strong>Photos du restaurant (facultatif)</strong></p>
-          <p class="info">Jusqu'à 2 photos de votre restaurant (devanture, salle). Elles aident à valider votre inscription plus vite.</p>
+          <p class="info">Jusqu'à 2 photos de votre restaurant (devanture, salle). Elles sont affichées aux clients sur la page de votre restaurant.</p>
           <label>Photo 1<input id="rPhoto1" type="file" accept="image/*"></label>
           <label>Photo 2<input id="rPhoto2" type="file" accept="image/*"></label>
           <div id="msgCreation"></div>
@@ -440,16 +447,13 @@
       try {
         await envoyerPiece("recto", await reduirePhoto(recto));
         await envoyerPiece("verso", await reduirePhoto(verso));
-        for (const [n, id] of [["photo1", "rPhoto1"], ["photo2", "rPhoto2"]]) {
-          const f = $(id).files[0];
-          if (f) await envoyerPiece(n, await reduirePhoto(f));
-        }
+        const nbPhotos = await envoyerPhotos([$("rPhoto1").files[0], $("rPhoto2").files[0]]);
         const base = creerSlug(nom);
         for (let essai = 0; essai < 4; essai++) {
           const slug = base + (essai ? "-" + Math.random().toString(36).slice(2, 6) : "");
           try {
             const r = await api("POST", "restaurants",
-              { ...lirePaiement("r"), livraison: liv.livraison, frais_livraison: liv.frais_livraison, nom, slug, lieu, description: desc || null, telephone_whatsapp: tel, owner_id: session.user_id }, true);
+              { ...lirePaiement("r"), livraison: liv.livraison, frais_livraison: liv.frais_livraison, nb_photos: nbPhotos, photos_v: Math.floor(Date.now() / 1000), nom, slug, lieu, description: desc || null, telephone_whatsapp: tel, owner_id: session.user_id }, true);
             resto = r[0]; break;
           } catch (e) { if (e.status === 409 && essai < 3) continue; throw e; }
         }
@@ -670,6 +674,10 @@
           <label>Numéro WhatsApp des commandes<input id="mTel" type="tel" inputmode="tel" value="${echapper(resto.telephone_whatsapp)}"></label>
           ${champsPaiement("m", resto)}
           ${champsLivraison("m", resto)}
+          <p style="margin:18px 0 0"><strong>Photos du restaurant</strong> (vues par les clients)</p>
+          ${resto.nb_photos ? `<div style="display:flex;gap:8px;margin-top:8px">${[1, 2].slice(0, resto.nb_photos).map(i => `<img src="${urlPhoto(resto, i)}" alt="" style="width:50%;height:90px;object-fit:cover;border-radius:8px">`).join("")}</div>` : '<p class="info">Aucune photo pour le moment.</p>'}
+          <label>Remplacer par de nouvelles photos (2 maximum)<input id="mPhotos" type="file" accept="image/*" multiple></label>
+          ${resto.nb_photos ? '<label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input id="mRetirer" type="checkbox" style="width:auto;margin:0"> Retirer mes photos</label>' : ""}
           <div id="msgResto"></div>
           <button class="large" id="boutonResto" onclick="sauverResto()">Enregistrer</button>
         </div>
@@ -692,6 +700,15 @@
       $("boutonResto").disabled = true;
       try {
         const paiement = { ...lirePaiement("m"), livraison: liv.livraison, frais_livraison: liv.frais_livraison };
+        const nouvelles = Array.from($("mPhotos").files || []);
+        if (nouvelles.length) {
+          paiement.nb_photos = await envoyerPhotos(nouvelles); paiement.photos_v = Math.floor(Date.now() / 1000);
+        } else if ($("mRetirer") && $("mRetirer").checked) {
+          const t = await jeton();
+          for (let i = 1; i <= 2; i++) await fetch(SUPABASE_URL + "/storage/v1/object/photos/" + session.user_id + "/photo" + i + ".jpg",
+            { method: "DELETE", headers: { apikey: SUPABASE_CLE, Authorization: "Bearer " + t } });
+          paiement.nb_photos = 0; paiement.photos_v = Math.floor(Date.now() / 1000);
+        }
         await api("PATCH", "restaurants?id=eq." + resto.id, { ...paiement, nom, lieu: lieu || null, description: description || null, telephone_whatsapp: tel });
         Object.assign(resto, paiement); resto.nom = nom; resto.lieu = lieu; resto.description = description; resto.telephone_whatsapp = tel;
         vueTableau(); toast("Informations enregistrées");

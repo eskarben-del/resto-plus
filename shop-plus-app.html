@@ -123,7 +123,7 @@
       const zone = document.getElementById("contenu");
       try {
         const resultat = await lire("restaurants?slug=eq." + encodeURIComponent(SLUG) +
-          "&select=id,nom,description,telephone_whatsapp,abonnement_jusqua,lieu,paiement_operateur,paiement_numero,paiement_nom,livraison,frais_livraison");
+          "&select=id,nom,description,telephone_whatsapp,abonnement_jusqua,lieu,paiement_operateur,paiement_numero,paiement_nom,livraison,frais_livraison,owner_id,nb_photos,photos_v");
         if (resultat.length === 0) {
           zone.innerHTML = '<div class="erreur">Ce restaurant est introuvable.</div>';
           return;
@@ -151,6 +151,11 @@
     // ===== 4. DESSINER LA PAGE =====
     function dessiner() {
       let html = `<button id="barre" type="button" onclick="document.getElementById('panier').scrollIntoView({behavior:'smooth', block:'center'})"></button><div class="resto"><h2>${echapper(restaurant.nom)}</h2>${restaurant.lieu ? "<p>" + echapper(restaurant.lieu) + "</p>" : ""}<p>${echapper(restaurant.description)}</p></div>`;
+      if (restaurant.nb_photos > 0) {
+        html += '<div style="display:flex;gap:8px;margin-top:14px">' + [1, 2].slice(0, restaurant.nb_photos).map(i =>
+          '<img src="' + SUPABASE_URL + "/storage/v1/object/public/photos/" + encodeURIComponent(restaurant.owner_id) + "/photo" + i + ".jpg?v=" + (restaurant.photos_v || 0) +
+          '" alt="Photo de ' + echapper(restaurant.nom) + '" loading="lazy" onerror="this.remove()" style="flex:1;min-width:0;height:150px;object-fit:cover;border-radius:10px;border:1px solid #d8c8a4">').join("") + "</div>";
+      }
       const fraisLiv = restaurant.livraison ? restaurant.frais_livraison : 0;
       html += `<div style="background:#0a0a0a;color:#fff;border-radius:10px;padding:12px;margin-top:14px;text-align:center;font-weight:bold">${
         restaurant.livraison ? (fraisLiv > 0 ? "Livraison possible à " + formater(fraisLiv) : "Livraison possible : gratuite")

@@ -167,7 +167,7 @@
           ${r.cache ? `<button class="gris" onclick="agir('${id}','montrer')">Montrer</button>` : `<button class="gris" onclick="agir('${id}','cacher')">Cacher</button>`}
           <a href="shop-plus-app.html?r=${encodeURIComponent(r.slug)}" target="_blank"><button class="gris" type="button">Voir la page</button></a>
           ${r.pieces ? `<button class="gris" onclick="voirPiece('${id}','recto')">Pièce : recto</button><button class="gris" onclick="voirPiece('${id}','verso')">Pièce : verso</button>` : ""}
-          ${(r.photos || []).map((p, k) => `<button class="gris" onclick="voirPiece('${id}','${p}')">Photo ${k + 1} du resto</button>`).join("")}
+          ${[1, 2].slice(0, r.nb_photos).map(i => `<button class="gris" onclick="voirPhoto('${id}',${i})">Photo ${i} du resto</button>`).join("")}
           <button class="rouge" onclick="supprimer('${id}')">Supprimer</button>
         </div></div>`;
     }).join("") || '<p class="sous">Aucun restaurant.</p>';
@@ -189,8 +189,13 @@
       document.getElementById("visionneuse").style.display = "flex";
     } catch (e) { toast(e.message); }
   }
+  function voirPhoto(id, i) {
+    const r = restos.find(x => x.id === id);
+    document.getElementById("photo").src = SUPABASE_URL + "/storage/v1/object/public/photos/" + r.owner_id + "/photo" + i + ".jpg?v=" + r.photos_v;
+    document.getElementById("visionneuse").style.display = "flex";
+  }
   function fermerPiece() {
-    const p = document.getElementById("photo"); if (p.src) URL.revokeObjectURL(p.src); p.removeAttribute("src");
+    const p = document.getElementById("photo"); if (p.src.startsWith("blob:")) URL.revokeObjectURL(p.src); p.removeAttribute("src");
     document.getElementById("visionneuse").style.display = "none";
   }
   async function supprimer(id) {
@@ -200,8 +205,8 @@
     if (saisie.trim() !== r.slug) { toast("Annulé : le texte ne correspond pas."); return; }
     try {
       // les photos de la pièce d'identité sont effacées aussi
-      for (const face of ["recto", "verso", "photo1", "photo2"]) {
-        await fetch(SUPABASE_URL + "/storage/v1/object/pieces/" + r.owner_id + "/" + face + ".jpg",
+      for (const [dossier, face] of [["pieces", "recto"], ["pieces", "verso"], ["photos", "photo1"], ["photos", "photo2"]]) {
+        await fetch(SUPABASE_URL + "/storage/v1/object/" + dossier + "/" + r.owner_id + "/" + face + ".jpg",
           { method: "DELETE", headers: { apikey: SUPABASE_CLE, Authorization: "Bearer " + jeton } });
       }
       await rpc("admin_action", { p_id: id, p_action: "supprimer" }); toast("Supprimé"); await charger(); } catch (e) { toast(e.message); }
