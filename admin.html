@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Administration - RESTO+</title>
+  <style>
+    :root { --fond:#f5ecd9; --carte:#fbf6ea; --or:#c9a24d; --texte:#0a0a0a; --bord:#d8c8a4; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--fond); color:var(--texte); font-family:Arial,sans-serif; }
+    .page { max-width:560px; margin:0 auto; padding:16px 14px 50px; }
+    h1 { font-family:Georgia,serif; font-weight:normal; letter-spacing:4px; font-size:24px; margin:6px 0 2px; }
+    h2 { font-family:Georgia,serif; font-weight:normal; font-size:17px; letter-spacing:2px; text-transform:uppercase; margin:26px 0 10px; }
+    .sous { color:#333; font-size:13px; margin:0 0 12px; }
+    input { width:100%; padding:12px; margin-top:10px; border:1px solid var(--bord); border-radius:6px; font-size:15px; background:var(--fond); color:var(--texte); }
+    button { background:var(--or); color:#1b1608; border:none; padding:10px 12px; border-radius:6px; font-weight:bold; font-size:14px; cursor:pointer; }
+    button:disabled { opacity:.5; }
+    button.noir { background:#0a0a0a; color:#fff; }
+    button.rouge { background:#a8372c; color:#fff; }
+    button.gris { background:#e4d9bd; }
+    .grille { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .stat { background:var(--carte); border:1px solid var(--bord); border-radius:10px; padding:12px; }
+    .stat b { display:block; font-size:24px; font-family:Georgia,serif; }
+    .stat span { font-size:12px; color:#333; }
+    .carte { background:var(--carte); border:1px solid var(--bord); border-radius:10px; padding:12px; margin-bottom:12px; }
+    .carte h3 { margin:0 0 2px; font-size:17px; font-family:Georgia,serif; font-weight:normal; }
+    .carte p { margin:2px 0; font-size:13px; line-height:1.4; }
+    .etiquette { display:inline-block; font-size:11px; font-weight:bold; padding:2px 8px; border-radius:20px; margin:4px 4px 6px 0; }
+    .vert { background:#cfe9d4; color:#14552f; } .rouge-e { background:#f6dcd6; color:#8a2a20; }
+    .gris-e { background:#e4d9bd; } .orange { background:#f8e3b0; color:#6b4a00; }
+    .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+    .barres { display:flex; align-items:flex-end; gap:6px; height:90px; margin-top:6px; }
+    .barres div { flex:1; background:var(--or); border-radius:4px 4px 0 0; min-height:2px; position:relative; }
+    .barres small { position:absolute; top:-16px; left:0; right:0; text-align:center; font-size:11px; }
+    .jours { display:flex; gap:6px; font-size:11px; text-align:center; } .jours span { flex:1; }
+    .erreur { background:#f6dcd6; border:1px solid #a8372c; padding:10px; border-radius:8px; margin-top:12px; font-size:14px; }
+    #toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#0a0a0a; color:#fff; padding:10px 16px; border-radius:20px; font-size:14px; display:none; z-index:9; }
+  </style>
+</head>
+<body>
+<div class="page">
+  <h1>RESTO+</h1>
+  <p class="sous">Administration</p>
+  <div id="connexion" style="display:none">
+    <input id="email" type="email" placeholder="E-mail administrateur" autocomplete="username">
+    <input id="mdp" type="password" placeholder="Mot de passe" autocomplete="current-password">
+    <button class="noir" style="width:100%;margin-top:14px;padding:14px" onclick="seConnecter()">Se connecter</button>
+    <div id="erreurConnexion"></div>
+  </div>
+  <div id="admin" style="display:none">
+    <div style="display:flex;justify-content:space-between;gap:8px">
+      <button class="gris" onclick="charger()">↻ Actualiser</button>
+      <button class="gris" onclick="quitter()">Se déconnecter</button>
+    </div>
+    <div id="stats"></div>
+    <h2>Restaurants</h2>
+    <input id="recherche" placeholder="Rechercher un restaurant…" oninput="afficherListe()" style="margin:0 0 12px">
+    <div id="liste"></div>
+  </div>
+</div>
+<div id="toast"></div>
+<script>
+  const SUPABASE_URL = "https://vwqyeynmmmcltbqtrczt.supabase.co";
+  const SUPABASE_CLE = "sb_publishable_BU9tLNIvTOupYmJGqvkijQ_CElTW84a";
+  let jeton = null, restos = [];
+
+  function echapper(t) { return String(t ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c])); }
+  function fcfa(n) { return String(n || 0).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " FCFA"; }
+  function toast(t) { const e = document.getElementById("toast"); e.textContent = t; e.style.display = "block"; setTimeout(() => e.style.display = "none", 2500); }
+  function dateFr(d) { return d ? new Date(d).toLocaleDateString("fr-FR") : "-"; }
+
+  async function rpc(nom, corps) {
+    const r = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + nom, {
+      method: "POST",
+      headers: { apikey: SUPABASE_CLE, Authorization: "Bearer " + jeton, "Content-Type": "application/json" },
+      body: JSON.stringify(corps || {})
+    });
+    const d = await r.json().catch(() => null);
+    if (r.status === 401 || (d && d.message && /JWT|expired/i.test(d.message))) { quitter(); throw new Error("Session expirée, reconnectez-vous."); }
+    if (!r.ok) throw new Error((d && d.message) || "Erreur " + r.status);
+    return d;
+  }
+
+  async function seConnecter() {
+    const zone = document.getElementById("erreurConnexion"); zone.innerHTML = "";
+    try {
+      const r = await fetch(SUPABASE_URL + "/auth/v1/token?grant_type=password", {
+        method: "POST", headers: { apikey: SUPABASE_CLE, "Content-Type": "application/json" },
+        body: JSON.stringify({ email: document.getElementById("email").value.trim(), password: document.getElementById("mdp").value })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.access_token) throw new Error("E-mail ou mot de passe incorrect.");
+      jeton = d.access_token;
+      sessionStorage.setItem("restoplus_admin", jeton);
+      await charger(true);
+    } catch (e) { jeton = null; zone.innerHTML = '<div class="erreur">' + echapper(e.message) + "</div>"; }
+  }
+  function quitter() {
+    jeton = null; sessionStorage.removeItem("restoplus_admin");
+    document.getElementById("admin").style.display = "none";
+    document.getElementById("connexion").style.display = "block";
+  }
+
+  async function charger(premier) {
+    try {
+      const [s, l] = await Promise.all([rpc("admin_stats"), rpc("admin_restaurants")]);
+      restos = l;
+      document.getElementById("connexion").style.display = "none";
+      document.getElementById("admin").style.display = "block";
+      afficherStats(s); afficherListe();
+    } catch (e) {
+      if (premier || !jeton) {
+        jeton = null; sessionStorage.removeItem("restoplus_admin");
+        document.getElementById("connexion").style.display = "block";
+        document.getElementById("erreurConnexion").innerHTML = '<div class="erreur">' + echapper(/refus/i.test(e.message) ? "Ce compte n'est pas administrateur." : e.message) + "</div>";
+      } else toast(e.message);
+    }
+  }
+
+  function afficherStats(s) {
+    const max = Math.max(1, ...s.jours.map(j => j.commandes));
+    const nom = d => new Date(d).toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", "");
+    document.getElementById("stats").innerHTML = `
+      <h2>Statistiques</h2>
+      <div class="grille">
+        <div class="stat"><b>${s.restaurants}</b><span>restaurants inscrits</span></div>
+        <div class="stat"><b>${s.actifs}</b><span>restaurants actifs</span></div>
+        <div class="stat"><b>${s.en_attente}</b><span>en attente d'activation</span></div>
+        <div class="stat"><b>${s.clients}</b><span>clients différents</span></div>
+        <div class="stat"><b>${s.clients_reguliers}</b><span>clients qui ont commandé 2 fois ou plus</span></div>
+        <div class="stat"><b>${s.aujourdhui}</b><span>commandes aujourd'hui</span></div>
+        <div class="stat"><b>${s.sept_jours}</b><span>commandes sur 7 jours</span></div>
+        <div class="stat"><b>${s.commandes}</b><span>commandes au total</span></div>
+      </div>
+      <div class="stat" style="margin-top:10px"><b>${fcfa(s.chiffre)}</b><span>montant total commandé (hors annulées)</span></div>
+      <div class="stat" style="margin-top:10px"><span>Commandes des 7 derniers jours</span>
+        <div class="barres" style="margin-top:22px">${s.jours.map(j => `<div style="height:${Math.max(3, j.commandes / max * 100)}%"><small>${j.commandes}</small></div>`).join("")}</div>
+        <div class="jours">${s.jours.map(j => `<span>${nom(j.jour)}</span>`).join("")}</div>
+      </div>`;
+  }
+
+  function afficherListe() {
+    const q = document.getElementById("recherche").value.trim().toLowerCase();
+    const auj = new Date().toISOString().slice(0, 10);
+    const liste = restos.filter(r => !q || (r.nom + " " + r.slug + " " + (r.lieu || "") + " " + (r.email || "")).toLowerCase().includes(q));
+    document.getElementById("liste").innerHTML = liste.map(r => {
+      const expire = r.abonnement_jusqua && r.abonnement_jusqua < auj;
+      const etat = !r.actif ? (r.abonnement_jusqua ? '<span class="etiquette rouge-e">Désactivé</span>' : '<span class="etiquette orange">En attente</span>')
+        : expire ? '<span class="etiquette rouge-e">Abonnement expiré</span>' : '<span class="etiquette vert">Actif</span>';
+      const id = echapper(r.id);
+      return `<div class="carte">
+        <h3>${echapper(r.nom)}</h3>
+        <p>${echapper(r.lieu || "Lieu non indiqué")} · ${echapper(r.slug)}</p>
+        ${etat}${r.cache ? '<span class="etiquette gris-e">Caché de la liste</span>' : ""}
+        <p>Abonnement jusqu'au : <strong>${dateFr(r.abonnement_jusqua)}</strong> · Inscrit le ${dateFr(r.created_at)}</p>
+        <p>Contact : ${r.telephone_whatsapp ? `<a href="tel:${echapper(r.telephone_whatsapp)}" style="color:#000">${echapper(r.telephone_whatsapp)}</a>` : "-"} · ${echapper(r.email || "")}</p>
+        <p><strong>${r.nb_commandes}</strong> commandes (<strong>${r.commandes_7j}</strong> sur 7 jours) · <strong>${r.nb_clients}</strong> clients · ${fcfa(r.chiffre)}</p>
+        <p>Dernière commande : ${r.derniere_commande ? new Date(r.derniere_commande).toLocaleString("fr-FR") : "aucune"}</p>
+        <div class="actions">
+          ${r.actif ? `<button class="gris" onclick="agir('${id}','desactiver')">Désactiver</button>` : `<button class="noir" onclick="agir('${id}','activer')">Activer</button>`}
+          <button class="gris" onclick="agir('${id}','renouveler')">+30 jours</button>
+          ${r.cache ? `<button class="gris" onclick="agir('${id}','montrer')">Montrer</button>` : `<button class="gris" onclick="agir('${id}','cacher')">Cacher</button>`}
+          <a href="shop-plus-app.html?r=${encodeURIComponent(r.slug)}" target="_blank"><button class="gris" type="button">Voir la page</button></a>
+          <button class="rouge" onclick="supprimer('${id}')">Supprimer</button>
+        </div></div>`;
+    }).join("") || '<p class="sous">Aucun restaurant.</p>';
+  }
+
+  async function agir(id, action) {
+    const r = restos.find(x => x.id === id);
+    const textes = { desactiver: "Désactiver " + r.nom + " ? Les clients ne pourront plus commander.", renouveler: "Ajouter 30 jours d'abonnement à " + r.nom + " ?" };
+    if (textes[action] && !confirm(textes[action])) return;
+    try { await rpc("admin_action", { p_id: id, p_action: action }); toast("Fait ✓"); await charger(); } catch (e) { toast(e.message); }
+  }
+  async function supprimer(id) {
+    const r = restos.find(x => x.id === id);
+    const saisie = prompt("SUPPRESSION DÉFINITIVE de « " + r.nom + " » avec ses plats et ses " + r.nb_commandes + " commandes.\nPour confirmer, tapez : " + r.slug);
+    if (saisie === null) return;
+    if (saisie.trim() !== r.slug) { toast("Annulé : le texte ne correspond pas."); return; }
+    try { await rpc("admin_action", { p_id: id, p_action: "supprimer" }); toast("Supprimé"); await charger(); } catch (e) { toast(e.message); }
+  }
+
+  const ancien = sessionStorage.getItem("restoplus_admin");
+  if (ancien) { jeton = ancien; charger(true); } else document.getElementById("connexion").style.display = "block";
+</script>
+</body>
+</html>
