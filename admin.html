@@ -35,6 +35,8 @@
     .barres small { position:absolute; top:-16px; left:0; right:0; text-align:center; font-size:11px; }
     .jours { display:flex; gap:6px; font-size:11px; text-align:center; } .jours span { flex:1; }
     .erreur { background:#f6dcd6; border:1px solid #a8372c; padding:10px; border-radius:8px; margin-top:12px; font-size:14px; }
+    #visionneuse { position:fixed; inset:0; background:rgba(0,0,0,.92); z-index:20; display:none; flex-direction:column; align-items:center; justify-content:center; padding:12px; gap:12px; }
+    #visionneuse img { max-width:100%; max-height:80vh; border-radius:8px; background:#fff; }
     #toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#0a0a0a; color:#fff; padding:10px 16px; border-radius:20px; font-size:14px; display:none; z-index:9; }
   </style>
 </head>
@@ -59,6 +61,7 @@
     <div id="liste"></div>
   </div>
 </div>
+<div id="visionneuse"><img id="photo" alt="Pièce d'identité"><button class="gris" onclick="fermerPiece()">Fermer</button></div>
 <div id="toast"></div>
 <script>
   const SUPABASE_URL = "https://vwqyeynmmmcltbqtrczt.supabase.co";
@@ -155,6 +158,7 @@
         ${etat}${r.cache ? '<span class="etiquette gris-e">Caché de la liste</span>' : ""}
         <p>Abonnement jusqu'au : <strong>${dateFr(r.abonnement_jusqua)}</strong> · Inscrit le ${dateFr(r.created_at)}</p>
         <p>Contact : ${r.telephone_whatsapp ? `<a href="tel:${echapper(r.telephone_whatsapp)}" style="color:#000">${echapper(r.telephone_whatsapp)}</a>` : "-"} · ${echapper(r.email || "")}</p>
+        <p>Livraison : <strong>${r.livraison ? (r.frais_livraison > 0 ? fcfa(r.frais_livraison) : "gratuite") : "non"}</strong> · Pièce d'identité : <strong>${r.pieces ? "fournie" : "non fournie"}</strong></p>
         <p><strong>${r.nb_commandes}</strong> commandes (<strong>${r.commandes_7j}</strong> sur 7 jours) · <strong>${r.nb_clients}</strong> clients · ${fcfa(r.chiffre)}</p>
         <p>Dernière commande : ${r.derniere_commande ? new Date(r.derniere_commande).toLocaleString("fr-FR") : "aucune"}</p>
         <div class="actions">
@@ -162,6 +166,7 @@
           <button class="gris" onclick="agir('${id}','renouveler')">+30 jours</button>
           ${r.cache ? `<button class="gris" onclick="agir('${id}','montrer')">Montrer</button>` : `<button class="gris" onclick="agir('${id}','cacher')">Cacher</button>`}
           <a href="shop-plus-app.html?r=${encodeURIComponent(r.slug)}" target="_blank"><button class="gris" type="button">Voir la page</button></a>
+          ${r.pieces ? `<button class="gris" onclick="voirPiece('${id}','recto')">Pièce : recto</button><button class="gris" onclick="voirPiece('${id}','verso')">Pièce : verso</button>` : ""}
           <button class="rouge" onclick="supprimer('${id}')">Supprimer</button>
         </div></div>`;
     }).join("") || '<p class="sous">Aucun restaurant.</p>';
@@ -173,12 +178,32 @@
     if (textes[action] && !confirm(textes[action])) return;
     try { await rpc("admin_action", { p_id: id, p_action: action }); toast("Fait ✓"); await charger(); } catch (e) { toast(e.message); }
   }
+  async function voirPiece(id, face) {
+    const r = restos.find(x => x.id === id);
+    try {
+      const rep = await fetch(SUPABASE_URL + "/storage/v1/object/authenticated/pieces/" + r.owner_id + "/" + face + ".jpg",
+        { headers: { apikey: SUPABASE_CLE, Authorization: "Bearer " + jeton } });
+      if (!rep.ok) throw new Error("Photo introuvable");
+      document.getElementById("photo").src = URL.createObjectURL(await rep.blob());
+      document.getElementById("visionneuse").style.display = "flex";
+    } catch (e) { toast(e.message); }
+  }
+  function fermerPiece() {
+    const p = document.getElementById("photo"); if (p.src) URL.revokeObjectURL(p.src); p.removeAttribute("src");
+    document.getElementById("visionneuse").style.display = "none";
+  }
   async function supprimer(id) {
     const r = restos.find(x => x.id === id);
     const saisie = prompt("SUPPRESSION DÉFINITIVE de « " + r.nom + " » avec ses plats et ses " + r.nb_commandes + " commandes.\nPour confirmer, tapez : " + r.slug);
     if (saisie === null) return;
     if (saisie.trim() !== r.slug) { toast("Annulé : le texte ne correspond pas."); return; }
-    try { await rpc("admin_action", { p_id: id, p_action: "supprimer" }); toast("Supprimé"); await charger(); } catch (e) { toast(e.message); }
+    try {
+      // les photos de la pièce d'identité sont effacées aussi
+      for (const face of ["recto", "verso"]) {
+        await fetch(SUPABASE_URL + "/storage/v1/object/pieces/" + r.owner_id + "/" + face + ".jpg",
+          { method: "DELETE", headers: { apikey: SUPABASE_CLE, Authorization: "Bearer " + jeton } });
+      }
+      await rpc("admin_action", { p_id: id, p_action: "supprimer" }); toast("Supprimé"); await charger(); } catch (e) { toast(e.message); }
   }
 
   const ancien = sessionStorage.getItem("restoplus_admin");

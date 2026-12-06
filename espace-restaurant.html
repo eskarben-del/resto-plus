@@ -353,6 +353,53 @@
         paiement_nom: numero ? $(p + "Titulaire").value.trim() || null : null };
     }
 
+    // ---- Livraison (inscription et « Mon restaurant »)
+    function champsLivraison(p, r) {
+      return `
+          <label>Livraison possible ?<select id="${p}Liv" onchange="majLivraison('${p}')">
+            <option value="non" ${r.livraison ? "" : "selected"}>Non</option>
+            <option value="oui" ${r.livraison ? "selected" : ""}>Oui</option></select></label>
+          <div id="${p}LivBloc" style="${r.livraison ? "" : "display:none"}">
+            <label>Prix de la livraison (FCFA)<input id="${p}Frais" type="number" inputmode="numeric" min="0" max="50000" step="50" value="${r.livraison ? Number(r.frais_livraison) || 0 : ""}" placeholder="ex : 500"></label>
+            <p class="info">Ce prix est ajouté automatiquement à chaque commande. Le client le voit avant de commander. 0 = livraison gratuite.</p>
+          </div>`;
+    }
+    function majLivraison(p) { $(p + "LivBloc").style.display = $(p + "Liv").value === "oui" ? "" : "none"; }
+    function lireLivraison(p) {
+      const oui = $(p + "Liv").value === "oui";
+      const frais = oui ? Math.round(Number($(p + "Frais").value)) : 0;
+      return { livraison: oui, frais_livraison: oui ? frais : 0, _frais_brut: oui ? $(p + "Frais").value.trim() : "0" };
+    }
+    function livraisonValide(l) {
+      return !l.livraison || (l._frais_brut !== "" && Number.isFinite(l.frais_livraison) && l.frais_livraison >= 0 && l.frais_livraison <= 50000);
+    }
+
+    // ---- Pièce d'identité (recto / verso) : photos réduites puis envoyées dans un dossier privé
+    function reduirePhoto(fichier) {
+      return new Promise((ok, ko) => {
+        const img = new Image(), url = URL.createObjectURL(fichier);
+        img.onload = () => {
+          const f = Math.min(1, 1400 / Math.max(img.width, img.height));
+          const c = document.createElement("canvas");
+          c.width = Math.round(img.width * f); c.height = Math.round(img.height * f);
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url);
+          c.toBlob(b => b ? ok(b) : ko(new Error("Photo illisible")), "image/jpeg", 0.8);
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); ko(new Error("Photo illisible : choisissez une image (photo)")); };
+        img.src = url;
+      });
+    }
+    async function envoyerPiece(nom, blob) {
+      const t = await jeton();
+      const r = await fetch(SUPABASE_URL + "/storage/v1/object/pieces/" + session.user_id + "/" + nom + ".jpg", {
+        method: "POST",
+        headers: { apikey: SUPABASE_CLE, Authorization: "Bearer " + t, "Content-Type": "image/jpeg", "x-upsert": "true" },
+        body: blob
+      });
+      if (!r.ok) throw new Error("Envoi de la pièce d'identité impossible. Réessayez.");
+    }
+
     // ---- 7b. Creation du restaurant
     function vueCreation() {
       $("app").innerHTML = `
@@ -365,6 +412,11 @@
           <label>Numéro WhatsApp qui reçoit les commandes<input id="rTel" type="tel" inputmode="tel" placeholder="ex : 70 12 34 56"></label>
           <p class="info">Les numéros à 8 chiffres sont complétés avec l'indicatif 226.</p>
           ${champsPaiement("r", {})}
+          ${champsLivraison("r", {})}
+          <p style="margin:18px 0 0"><strong>Pièce d'identité du gérant</strong></p>
+          <p class="info">Photo de votre carte d'identité (ou passeport), recto et verso. Elle sert uniquement à vérifier que votre restaurant existe. Elle est privée : seul l'administrateur de RESTO+ peut la voir, jamais les clients.</p>
+          <label>Recto (face avec la photo)<input id="rRecto" type="file" accept="image/*"></label>
+          <label>Verso (l'autre face)<input id="rVerso" type="file" accept="image/*"></label>
           <div id="msgCreation"></div>
           <button class="large" id="boutonCreer" onclick="creerResto()">Créer mon restaurant</button>
           <button class="lien" onclick="deconnecter()">Se déconnecter</button>
@@ -376,14 +428,20 @@
       if (!nom) { msg.innerHTML = '<div class="erreur">Indiquez le nom du restaurant.</div>'; return; }
       if (!lieu) { msg.innerHTML = '<div class="erreur">Indiquez où se trouve le restaurant.</div>'; return; }
       if (tel.length < 11) { msg.innerHTML = '<div class="erreur">Numéro WhatsApp invalide.</div>'; return; }
-      const bouton = $("boutonCreer"); bouton.disabled = true;
+      const liv = lireLivraison("r");
+      if (!livraisonValide(liv)) { msg.innerHTML = '<div class="erreur">Indiquez le prix de la livraison (0 si gratuite).</div>'; return; }
+      const recto = $("rRecto").files[0], verso = $("rVerso").files[0];
+      if (!recto || !verso) { msg.innerHTML = '<div class="erreur">Ajoutez la photo du recto et du verso de votre pièce d\'identité.</div>'; return; }
+      const bouton = $("boutonCreer"); bouton.disabled = true; bouton.textContent = "Envoi en cours…";
       try {
+        await envoyerPiece("recto", await reduirePhoto(recto));
+        await envoyerPiece("verso", await reduirePhoto(verso));
         const base = creerSlug(nom);
         for (let essai = 0; essai < 4; essai++) {
           const slug = base + (essai ? "-" + Math.random().toString(36).slice(2, 6) : "");
           try {
             const r = await api("POST", "restaurants",
-              { ...lirePaiement("r"), nom, slug, lieu, description: desc || null, telephone_whatsapp: tel, owner_id: session.user_id }, true);
+              { ...lirePaiement("r"), livraison: liv.livraison, frais_livraison: liv.frais_livraison, nom, slug, lieu, description: desc || null, telephone_whatsapp: tel, owner_id: session.user_id }, true);
             resto = r[0]; break;
           } catch (e) { if (e.status === 409 && essai < 3) continue; throw e; }
         }
@@ -392,7 +450,7 @@
         toast("Restaurant créé");
       } catch (e) {
         msg.innerHTML = '<div class="erreur">Impossible de créer le restaurant : ' + echapper(e.message) + '</div>';
-        bouton.disabled = false;
+        bouton.disabled = false; bouton.textContent = "Créer mon restaurant";
       }
     }
 
@@ -542,6 +600,7 @@
             <div class="cmd-tete"><strong>${echapper(c.client_nom)}</strong><span class="cmd-heure">${heure}</span></div>
             <p class="info">${echapper(c.adresse)}${tel ? ' - <a href="tel:' + tel + '">' + echapper(c.client_telephone) + "</a>" : ""}</p>
             ${(c.commande_lignes || []).map(l => `<div class="ligne-cmd">${echapper(l.plat_nom)} x ${l.quantite}</div>`).join("")}
+            ${c.frais_livraison > 0 ? `<div class="ligne-cmd">Livraison : ${formater(c.frais_livraison)}</div>` : ""}
             <div class="total">${formater(c.total)}</div>
             ${c.paye
               ? `<div class="rangee" style="align-items:center;justify-content:space-between"><strong style="color:#1c5c3b">Payée ✓</strong><button class="second" onclick="marquerPaye('${c.id}', false)">Annuler le paiement</button></div>`
@@ -601,6 +660,7 @@
           <label>Description<input id="mDesc" value="${echapper(resto.description)}"></label>
           <label>Numéro WhatsApp des commandes<input id="mTel" type="tel" inputmode="tel" value="${echapper(resto.telephone_whatsapp)}"></label>
           ${champsPaiement("m", resto)}
+          ${champsLivraison("m", resto)}
           <div id="msgResto"></div>
           <button class="large" id="boutonResto" onclick="sauverResto()">Enregistrer</button>
         </div>
@@ -618,9 +678,11 @@
       const msg = $("msgResto"); msg.innerHTML = "";
       if (!nom) { msg.innerHTML = '<div class="erreur">Indiquez le nom du restaurant.</div>'; return; }
       if (tel.length < 11) { msg.innerHTML = '<div class="erreur">Numéro WhatsApp invalide.</div>'; return; }
+      const liv = lireLivraison("m");
+      if (!livraisonValide(liv)) { msg.innerHTML = '<div class="erreur">Indiquez le prix de la livraison (0 si gratuite).</div>'; return; }
       $("boutonResto").disabled = true;
       try {
-        const paiement = lirePaiement("m");
+        const paiement = { ...lirePaiement("m"), livraison: liv.livraison, frais_livraison: liv.frais_livraison };
         await api("PATCH", "restaurants?id=eq." + resto.id, { ...paiement, nom, lieu: lieu || null, description: description || null, telephone_whatsapp: tel });
         Object.assign(resto, paiement); resto.nom = nom; resto.lieu = lieu; resto.description = description; resto.telephone_whatsapp = tel;
         vueTableau(); toast("Informations enregistrées");
