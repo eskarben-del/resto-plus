@@ -345,12 +345,19 @@
       return `
           <label>Paiement Mobile Money des clients (facultatif)<select id="${p}Op">${operateurs.map(o => `<option ${o === r.paiement_operateur ? "selected" : ""}>${o}</option>`).join("")}</select></label>
           <label>Numéro qui reçoit les paiements<input id="${p}Num" type="tel" inputmode="tel" maxlength="20" value="${echapper(r.paiement_numero)}" placeholder="ex : 70 12 34 56"></label>
-          <label>Nom du titulaire du compte<input id="${p}Titulaire" maxlength="60" value="${echapper(r.paiement_nom)}"></label>`;
+          <label>Nom du titulaire du compte<input id="${p}Titulaire" maxlength="60" value="${echapper(r.paiement_nom)}"></label>
+          <label>Code à composer pour être payé (facultatif)<input id="${p}Code" type="text" inputmode="tel" maxlength="40" value="${echapper(r.paiement_code)}" placeholder="ex : *144*2*1*70123456#"></label>
+          <p class="info">Le client appuie dessus et son téléphone ouvre le numéroteur avec ce code. Écrivez seulement des chiffres, * et #.</p>`;
     }
     function lirePaiement(p) {
       const numero = $(p + "Num").value.trim();
       return { paiement_operateur: numero ? $(p + "Op").value : null, paiement_numero: numero || null,
-        paiement_nom: numero ? $(p + "Titulaire").value.trim() || null : null };
+        paiement_nom: numero ? $(p + "Titulaire").value.trim() || null : null,
+        paiement_code: $(p + "Code").value.replace(/\s/g, "") || null };
+    }
+    function codePaiementValide(p) {
+      const c = $(p + "Code").value.replace(/\s/g, "");
+      return c === "" || /^[0-9*#]{3,40}$/.test(c);
     }
 
     // ---- Livraison (inscription et « Mon restaurant »)
@@ -472,6 +479,7 @@
       if (!nom) { msg.innerHTML = '<div class="erreur">Indiquez le nom du restaurant.</div>'; return; }
       if (!lieu) { msg.innerHTML = '<div class="erreur">Indiquez où se trouve le restaurant.</div>'; return; }
       if (tel.length < 11) { msg.innerHTML = '<div class="erreur">Numéro WhatsApp invalide.</div>'; return; }
+      if (!codePaiementValide("r")) { msg.innerHTML = '<div class="erreur">Le code de paiement ne doit contenir que des chiffres, * et #.</div>'; return; }
       const liv = lireLivraison("r");
       if (!livraisonValide(liv)) { msg.innerHTML = '<div class="erreur">Indiquez le prix de la livraison (0 si gratuite).</div>'; return; }
       const recto = $("rRecto").files[0], verso = $("rVerso").files[0];
@@ -751,6 +759,7 @@
       const msg = $("msgResto"); msg.innerHTML = "";
       if (!nom) { msg.innerHTML = '<div class="erreur">Indiquez le nom du restaurant.</div>'; return; }
       if (tel.length < 11) { msg.innerHTML = '<div class="erreur">Numéro WhatsApp invalide.</div>'; return; }
+      if (!codePaiementValide("m")) { msg.innerHTML = '<div class="erreur">Le code de paiement ne doit contenir que des chiffres, * et #.</div>'; return; }
       const liv = lireLivraison("m");
       if (!livraisonValide(liv)) { msg.innerHTML = '<div class="erreur">Indiquez le prix de la livraison (0 si gratuite).</div>'; return; }
       const recto = $("mRecto").files[0], verso = $("mVerso").files[0];
