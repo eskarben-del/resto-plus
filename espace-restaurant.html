@@ -364,6 +364,26 @@
             <p class="info">Ce prix est ajouté automatiquement à chaque commande. Le client le voit avant de commander. 0 = livraison gratuite.</p>
           </div>`;
     }
+    async function changerMdp() {
+      const m1 = $("cMdp1").value, m2 = $("cMdp2").value, msg = $("msgChangeMdp");
+      if (m1.length < 8) { msg.innerHTML = '<div class="erreur">Au moins 8 caractères.</div>'; return; }
+      if (m1 !== m2) { msg.innerHTML = '<div class="erreur">Les deux mots de passe ne sont pas identiques.</div>'; return; }
+      $("boutonChangeMdp").disabled = true;
+      try {
+        const t = await jeton();
+        const r = await fetch(SUPABASE_URL + "/auth/v1/user", {
+          method: "PUT",
+          headers: { apikey: SUPABASE_CLE, Authorization: "Bearer " + t, "Content-Type": "application/json" },
+          body: JSON.stringify({ password: m1 })
+        });
+        if (!r.ok) throw new Error();
+        $("cMdp1").value = ""; $("cMdp2").value = ""; msg.innerHTML = "";
+        toast("Mot de passe changé ✓");
+      } catch (e) {
+        msg.innerHTML = '<div class="erreur">Impossible de changer le mot de passe. Il doit être différent de l\'ancien.</div>';
+      }
+      $("boutonChangeMdp").disabled = false;
+    }
     async function verifierPiece() {
       try {
         const t = await jeton();
@@ -714,6 +734,13 @@
           <p class="info">Statut : <span class="badge ${resto.actif ? "ok" : ""}">${resto.actif ? "Visible par les clients" : "En attente de validation"}</span></p>
           <p class="info">Lien à partager à vos clients (fonctionne une fois le restaurant activé) :</p>
           <p class="info" style="word-break:break-all"><a href="${echapper(lien)}" target="_blank">${echapper(lien)}</a></p>
+        </div>
+        <div class="carte">
+          <strong>Changer mon mot de passe</strong>
+          <label>Nouveau mot de passe (8 caractères minimum)<input id="cMdp1" type="password" autocomplete="new-password"></label>
+          <label>Répétez le nouveau mot de passe<input id="cMdp2" type="password" autocomplete="new-password"></label>
+          <div id="msgChangeMdp"></div>
+          <button class="large" id="boutonChangeMdp" onclick="changerMdp()">Changer le mot de passe</button>
         </div>
         <p class="info">Connecté : ${echapper(session.email)}</p>
         <button class="second" onclick="deconnecter()">Se déconnecter</button>`;
