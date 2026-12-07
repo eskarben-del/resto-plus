@@ -511,7 +511,6 @@
     }
     async function basculerOuvert() {
       const b = $("boutonOuvert"), nouveau = !resto.ouvert;
-      if (!nouveau && !confirm("Fermer le restaurant ? Les clients ne pourront plus commander jusqu'à la réouverture.")) return;
       b.disabled = true;
       try {
         await api("PATCH", "restaurants?id=eq." + resto.id, { ouvert: nouveau });
