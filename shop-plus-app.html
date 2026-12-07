@@ -179,7 +179,7 @@
       if (codePaiement()) {
         html += `<div style="background:var(--carte);border:2px solid var(--or);border-radius:10px;padding:12px;margin-top:14px;text-align:center">
           <div>Paiement par ${echapper(restaurant.paiement_operateur || "Mobile Money")}</div>
-          <a href="tel:${codePaiement().replace(/\*/g, "%2A").replace(/#/g, "%23")}" style="display:block;margin-top:8px;background:#0a0a0a;color:#fff;border-radius:8px;padding:16px 8px;text-decoration:none;font-weight:bold;font-size:18px">${echapper(codePaiement())}</a>
+          <a href="tel:${codePaiement().replace(/\*/g, "%2A").replace(/#/g, "%23")}" style="display:block;margin-top:8px;background:#0a0a0a;color:#fff;border-radius:8px;padding:14px 8px;text-decoration:none;font-weight:bold;font-size:18px"><span style="display:block;font-size:14px;color:#e8c96b;margin-bottom:4px">👆 Appuyez ici pour payer</span>${echapper(codePaiement())}</a>
         </div>`;
       } else if (restaurant.paiement_numero) {
         html += `<div style="background:var(--carte);border:2px solid var(--or);border-radius:10px;padding:12px;margin-top:14px;text-align:center">
