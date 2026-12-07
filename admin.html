@@ -155,7 +155,7 @@
       return `<div class="carte">
         <h3>${echapper(r.nom)}</h3>
         <p>${echapper(r.lieu || "Lieu non indiqué")} · ${echapper(r.slug)}</p>
-        ${etat}${r.cache ? '<span class="etiquette gris-e">Caché de la liste</span>' : ""}
+        ${etat}${r.cache ? '<span class="etiquette gris-e">Caché de la liste</span>' : ""}${r.ouvert ? '<span class="etiquette vert">🟢 Ouvert</span>' : '<span class="etiquette rouge-e">🔴 Fermé</span>'}
         <p>Abonnement jusqu'au : <strong>${dateFr(r.abonnement_jusqua)}</strong> · Inscrit le ${dateFr(r.created_at)}</p>
         <p>Contact : ${r.telephone_whatsapp ? `<a href="tel:${echapper(r.telephone_whatsapp)}" style="color:#000">${echapper(r.telephone_whatsapp)}</a>` : "-"} · ${echapper(r.email || "")}</p>
         <p>Livraison : <strong>${r.livraison ? (r.frais_livraison > 0 ? fcfa(r.frais_livraison) : "gratuite") : "non"}</strong> · Pièce d'identité : <strong>${r.pieces ? "fournie" : "non fournie"}</strong></p>
