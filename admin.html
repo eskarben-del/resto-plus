@@ -62,6 +62,10 @@
       <div id="msgMdpAdmin"></div>
     </details>
     <div id="stats"></div>
+    <h2 id="titreCommandes">Commandes</h2>
+    <p class="sous">Cherchez un client par son numéro ou son nom, dans tous les restaurants. Ou appuyez sur « Commandes » dans la fiche d'un restaurant.</p>
+    <div style="display:flex;gap:8px"><input id="rechCmd" placeholder="Numéro ou nom du client" style="margin:0" onkeydown="if(event.key==='Enter')chercherCommandes()"><button class="noir" onclick="chercherCommandes()">Chercher</button></div>
+    <div id="resultatCmd" style="margin-top:12px"></div>
     <h2>Restaurants</h2>
     <input id="recherche" placeholder="Rechercher un restaurant…" oninput="afficherListe()" style="margin:0 0 12px">
     <div id="liste"></div>
@@ -183,6 +187,7 @@
           <a href="shop-plus-app.html?r=${encodeURIComponent(r.slug)}" target="_blank"><button class="gris" type="button">Voir la page</button></a>
           ${r.pieces ? `<button class="gris" onclick="voirPiece('${id}','recto')">Pièce : recto</button><button class="gris" onclick="voirPiece('${id}','verso')">Pièce : verso</button>` : ""}
           ${[1, 2].slice(0, r.nb_photos).map(i => `<button class="gris" onclick="voirPhoto('${id}',${i})">Photo ${i} du resto</button>`).join("")}
+          <button class="noir" onclick="voirCommandes('${id}')">Commandes</button>
           <button class="gris" onclick="nouveauMdp('${id}')">Nouveau mot de passe</button>
           <button class="rouge" onclick="supprimer('${id}')">Supprimer</button>
         </div></div>`;
@@ -227,6 +232,37 @@
       document.getElementById("mdp1").value = ""; document.getElementById("mdp2").value = ""; zone.innerHTML = "";
       toast("Mot de passe changé ✓");
     } catch (e) { zone.innerHTML = '<div class="erreur">Impossible. Le nouveau mot de passe doit être différent de l\'ancien.</div>'; }
+  }
+  function carteCommande(c, avecResto) {
+    const plats = c.statut === "annulee" ? '<span class="etiquette rouge-e">Annulée</span>' : "";
+    const paye = c.paye ? '<span class="etiquette vert">Payée ✓ (marquée par le restaurant)</span>' : '<span class="etiquette orange">Non marquée payée</span>';
+    return `<div class="carte">
+      <p><strong>${new Date(c.created_at).toLocaleString("fr-FR")}</strong>${avecResto ? " · " + echapper(c.restaurant) : ""}</p>
+      <p>Client : <strong>${echapper(c.client_nom)}</strong> · ${c.client_telephone ? `<a href="tel:${echapper(c.client_telephone)}" style="color:#000">${echapper(c.client_telephone)}</a>` : "pas de téléphone"}</p>
+      <p>${c.livraison_demandee ? "Adresse : " + echapper(c.adresse) : "<strong>À récupérer au restaurant</strong>"}</p>
+      <p>${echapper(c.plats || "-")}</p>
+      <p><strong>${fcfa(c.total)}</strong>${c.frais_livraison > 0 ? " (dont livraison " + fcfa(c.frais_livraison) + ")" : ""}</p>
+      ${paye}${plats}
+    </div>`;
+  }
+  async function afficherCommandes(args, titre, avecResto) {
+    const z = document.getElementById("resultatCmd");
+    z.innerHTML = '<p class="sous">Recherche…</p>';
+    document.getElementById("titreCommandes").scrollIntoView({ behavior: "smooth" });
+    try {
+      const l = await rpc("admin_commandes", args);
+      z.innerHTML = '<p class="sous"><strong>' + echapper(titre) + "</strong> : " + l.length + " commande" + (l.length > 1 ? "s" : "") + (l.length === 300 ? " (les 300 plus récentes)" : "") + "</p>" +
+        (l.map(c => carteCommande(c, avecResto)).join("") || '<p class="sous">Aucune commande trouvée.</p>');
+    } catch (e) { z.innerHTML = '<div class="erreur">' + echapper(e.message) + "</div>"; }
+  }
+  function chercherCommandes() {
+    const q = document.getElementById("rechCmd").value.trim();
+    if (q.length < 3) { toast("Tapez au moins 3 caractères"); return; }
+    afficherCommandes({ p_q: q }, "Recherche « " + q + " »", true);
+  }
+  function voirCommandes(id) {
+    const r = restos.find(x => x.id === id);
+    afficherCommandes({ p_id: id }, r.nom, false);
   }
   async function nouveauMdp(id) {
     const r = restos.find(x => x.id === id);
