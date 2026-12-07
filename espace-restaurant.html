@@ -497,6 +497,8 @@
         <h2>${echapper(resto.nom)}</h2>
         ${resto.actif ? "" : `<div class="alerte">Votre restaurant n'est pas encore visible par les clients. Il sera activé après validation. En attendant, vous pouvez déjà préparer votre menu.</div>`}
         ${blocAbonnement()}
+        <button id="boutonOuvert" onclick="basculerOuvert()" style="width:100%;padding:16px;margin:12px 0;font-size:16px;border-radius:10px;border:2px solid ${resto.ouvert ? "#14552f" : "#a8372c"};background:${resto.ouvert ? "#cfe9d4" : "#f6dcd6"};color:${resto.ouvert ? "#14552f" : "#8a2a20"};font-weight:bold">
+          ${resto.ouvert ? "🟢 OUVERT : appuyez pour fermer" : "🔴 FERMÉ : appuyez pour ouvrir"}</button>
         <div class="onglets">
           <button class="${onglet === "menu" ? "actif" : ""}" onclick="aller('menu')">Menu</button>
           <button class="${onglet === "commandes" ? "actif" : ""}" onclick="aller('commandes')">Commandes${nouvelles ? " (" + nouvelles + ")" : ""}</button>
@@ -506,6 +508,15 @@
       if (onglet === "menu") vueMenu();
       else if (onglet === "commandes") vueCommandes();
       else vueRestaurant();
+    }
+    async function basculerOuvert() {
+      const b = $("boutonOuvert"), nouveau = !resto.ouvert;
+      if (!nouveau && !confirm("Fermer le restaurant ? Les clients ne pourront plus commander jusqu'à la réouverture.")) return;
+      b.disabled = true;
+      try {
+        await api("PATCH", "restaurants?id=eq." + resto.id, { ouvert: nouveau });
+        resto.ouvert = nouveau; vueTableau(); toast(nouveau ? "Restaurant ouvert" : "Restaurant fermé");
+      } catch (e) { b.disabled = false; toast("Impossible de changer l'état. Réessayez."); }
     }
     function aller(o) { onglet = o; platEnEdition = null; vueTableau(); }
 

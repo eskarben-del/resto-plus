@@ -123,7 +123,7 @@
       const zone = document.getElementById("contenu");
       try {
         const resultat = await lire("restaurants?slug=eq." + encodeURIComponent(SLUG) +
-          "&select=id,nom,description,telephone_whatsapp,abonnement_jusqua,lieu,paiement_operateur,paiement_numero,paiement_nom,livraison,frais_livraison,owner_id,nb_photos,photos_v");
+          "&select=id,nom,description,telephone_whatsapp,abonnement_jusqua,lieu,paiement_operateur,paiement_numero,paiement_nom,livraison,frais_livraison,owner_id,nb_photos,photos_v,ouvert");
         if (resultat.length === 0) {
           zone.innerHTML = '<div class="erreur">Ce restaurant est introuvable.</div>';
           return;
@@ -131,6 +131,10 @@
         restaurant = resultat[0];
         if (!abonnementValide(restaurant)) {
           zone.innerHTML = '<div class="erreur">Ce restaurant ne prend pas de commandes pour le moment.</div>';
+          return;
+        }
+        if (restaurant.ouvert === false) {
+          zone.innerHTML = '<div class="erreur"><strong>' + echapper(restaurant.nom) + '</strong><br>Ce restaurant est fermé pour le moment. Revenez plus tard.</div>';
           return;
         }
         plats = await lire("plats?restaurant_id=eq." + restaurant.id +
