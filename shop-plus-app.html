@@ -113,6 +113,19 @@
       }
     }
 
+    // Code à composer pour ouvrir le menu de transfert de l'opérateur (# écrit %23 dans un lien)
+    function codeUssd(op) {
+      if (op === "Orange Money") return "*144*2%23";
+      if (op === "Moov Money") return "*555%23";
+      return "";
+    }
+    function copierNumero(b) {
+      const n = restaurant.paiement_numero.replace(/[^0-9+]/g, "");
+      const fini = () => { b.textContent = "Numéro copié ✓"; setTimeout(() => b.textContent = "Copier le numéro", 2000); };
+      if (navigator.clipboard) navigator.clipboard.writeText(n).then(fini, () => alert("Numéro : " + n));
+      else alert("Numéro : " + n);
+    }
+
     // L'abonnement est valable jusqu'à la date incluse (heure de Ouagadougou = UTC)
     function abonnementValide(r) {
       return !!r.abonnement_jusqua && r.abonnement_jusqua >= new Date().toISOString().slice(0, 10);
@@ -167,8 +180,12 @@
       if (restaurant.paiement_numero) {
         html += `<div style="background:var(--carte);border:2px solid var(--or);border-radius:10px;padding:12px;margin-top:14px;text-align:center">
           <div>Paiement par ${echapper(restaurant.paiement_operateur || "Mobile Money")}</div>
-          <a href="tel:${echapper(restaurant.paiement_numero.replace(/[^0-9+]/g, ""))}" style="display:block;color:#000;font-size:24px;font-weight:bold;margin:4px 0;text-decoration:none">${echapper(restaurant.paiement_numero)}</a>
+          <div style="font-size:24px;font-weight:bold;margin:4px 0">${echapper(restaurant.paiement_numero)}</div>
           ${restaurant.paiement_nom ? "<div>Au nom de <strong>" + echapper(restaurant.paiement_nom) + "</strong></div>" : ""}
+          <div style="display:flex;gap:8px;margin-top:10px">
+            ${codeUssd(restaurant.paiement_operateur) ? `<a href="tel:${codeUssd(restaurant.paiement_operateur)}" style="flex:1;background:#0a0a0a;color:#fff;border-radius:8px;padding:12px 6px;text-decoration:none;font-weight:bold;font-size:14px">Payer : ouvrir ${echapper(restaurant.paiement_operateur)}</a>` : ""}
+            <button type="button" onclick="copierNumero(this)" style="flex:1;padding:12px 6px">Copier le numéro</button>
+          </div>
         </div>`;
       }
       const categories = [...new Set(plats.map(p => p.categorie))];
