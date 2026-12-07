@@ -62,6 +62,15 @@
   </div>
 </div>
 <div id="visionneuse"><img id="photo" alt="Pièce d'identité"><button class="gris" onclick="fermerPiece()">Fermer</button></div>
+<div id="mdpBoite" style="position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:30;display:none;align-items:center;justify-content:center;padding:16px">
+  <div style="background:#fbf6ea;border-radius:12px;padding:18px;max-width:420px;width:100%">
+    <h3 style="margin:0 0 6px;font-family:Georgia,serif;font-weight:normal">Nouveau mot de passe</h3>
+    <p class="sous" id="mdpQui"></p>
+    <div id="mdpValeur" style="font-size:26px;letter-spacing:2px;font-weight:bold;text-align:center;background:#f5ecd9;border:1px dashed #c9a24d;border-radius:8px;padding:14px;user-select:all"></div>
+    <p class="sous" style="margin-top:10px">Envoyez-le au restaurant et dites-lui de le changer. Il ne sera plus affiché après fermeture.</p>
+    <div class="actions"><button class="noir" onclick="copierMdp()">Copier</button><a id="mdpWhatsapp" target="_blank" rel="noopener"><button class="gris" type="button">Envoyer sur WhatsApp</button></a><button class="gris" onclick="fermerMdp()">Fermer</button></div>
+  </div>
+</div>
 <div id="toast"></div>
 <script>
   const SUPABASE_URL = "https://vwqyeynmmmcltbqtrczt.supabase.co";
@@ -168,6 +177,7 @@
           <a href="shop-plus-app.html?r=${encodeURIComponent(r.slug)}" target="_blank"><button class="gris" type="button">Voir la page</button></a>
           ${r.pieces ? `<button class="gris" onclick="voirPiece('${id}','recto')">Pièce : recto</button><button class="gris" onclick="voirPiece('${id}','verso')">Pièce : verso</button>` : ""}
           ${[1, 2].slice(0, r.nb_photos).map(i => `<button class="gris" onclick="voirPhoto('${id}',${i})">Photo ${i} du resto</button>`).join("")}
+          <button class="gris" onclick="nouveauMdp('${id}')">Nouveau mot de passe</button>
           <button class="rouge" onclick="supprimer('${id}')">Supprimer</button>
         </div></div>`;
     }).join("") || '<p class="sous">Aucun restaurant.</p>';
@@ -198,6 +208,24 @@
     const p = document.getElementById("photo"); if (p.src.startsWith("blob:")) URL.revokeObjectURL(p.src); p.removeAttribute("src");
     document.getElementById("visionneuse").style.display = "none";
   }
+  async function nouveauMdp(id) {
+    const r = restos.find(x => x.id === id);
+    if (!confirm("Créer un nouveau mot de passe pour " + r.nom + " ? L'ancien ne marchera plus et le restaurant sera déconnecté.")) return;
+    try {
+      const mdp = await rpc("admin_nouveau_mdp", { p_id: id });
+      document.getElementById("mdpQui").textContent = r.nom + " (" + (r.email || "") + ")";
+      document.getElementById("mdpValeur").textContent = mdp;
+      const tel = String(r.telephone_whatsapp || "").replace(/\D/g, "");
+      const texte = "RESTO+ : votre nouveau mot de passe est " + mdp + " (e-mail : " + (r.email || "") + "). Changez-le après connexion.";
+      document.getElementById("mdpWhatsapp").href = "https://wa.me/" + tel + "?text=" + encodeURIComponent(texte);
+      document.getElementById("mdpBoite").style.display = "flex";
+    } catch (e) { toast(e.message); }
+  }
+  function copierMdp() {
+    const t = document.getElementById("mdpValeur").textContent;
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast("Copié ✓"), () => toast("Appuyez longuement sur le mot de passe pour le copier"));
+  }
+  function fermerMdp() { document.getElementById("mdpValeur").textContent = ""; document.getElementById("mdpBoite").style.display = "none"; }
   async function supprimer(id) {
     const r = restos.find(x => x.id === id);
     const saisie = prompt("SUPPRESSION DÉFINITIVE de « " + r.nom + " » avec ses plats et ses " + r.nb_commandes + " commandes.\nPour confirmer, tapez : " + r.slug);
