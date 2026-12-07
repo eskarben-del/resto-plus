@@ -97,6 +97,8 @@
 
     function montrer() {
       const commander = location.hash === "#commander";
+      document.querySelector("header").hidden = commander;   // la liste monte tout en haut
+      window.scrollTo(0, 0);
       document.getElementById("choix").hidden = commander;
       document.getElementById("commande").hidden = !commander;
       if (commander) demarrer();
