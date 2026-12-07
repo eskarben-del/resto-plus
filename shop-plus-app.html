@@ -84,7 +84,7 @@
 
     let restaurant = null;
     let plats = [];
-    let livre = true;       // true = livraison, false = le client vient chercher
+    let livre = null;       // null = pas encore choisi, true = livraison, false = le client vient chercher
     const quantites = {};   // index du plat -> quantité
 
     // ===== 2. OUTILS =====
@@ -206,9 +206,9 @@
       if (!a) return;
       const f = restaurant.frais_livraison;
       a.textContent = "Me faire livrer" + (f > 0 ? " (+ " + formater(f) + ")" : " (gratuit)");
-      for (const [x, actif] of [[a, livre], [b, !livre]]) { x.style.background = actif ? "#0a0a0a" : "#e4d9bd"; x.style.color = actif ? "#fff" : "#0a0a0a"; }
+      for (const [x, actif] of [[a, livre === true], [b, livre === false]]) { x.style.background = actif ? "#0a0a0a" : "#e4d9bd"; x.style.color = actif ? "#fff" : "#0a0a0a"; }
       const ad = document.getElementById("adresse");
-      ad.placeholder = livre ? "Adresse ou repère (ex : près de la pharmacie)" : "Adresse (facultatif : vous venez au restaurant)";
+      ad.placeholder = livre !== false ? "Adresse ou repère (ex : près de la pharmacie)" : "Adresse (facultatif : vous venez au restaurant)";
     }
 
     // Retour visible (et vibration) à chaque ajout
@@ -238,10 +238,10 @@
         }
       });
       document.getElementById("panier").innerHTML = html || '<p class="vide">Votre panier est vide.</p>';
-      const liv = (restaurant.livraison && livre && total > 0) ? restaurant.frais_livraison : 0;
+      const liv = (restaurant.livraison && livre === true && total > 0) ? restaurant.frais_livraison : 0;
       total += liv;
       document.getElementById("total").innerHTML = (restaurant.livraison && Object.keys(quantites).length
-        ? '<span style="display:block;font-size:14px;font-family:Arial,sans-serif;color:#0a0a0a">' + (livre ? "Livraison : " + (liv > 0 ? "+ " + formater(liv) : "gratuite") : "À récupérer au restaurant : pas de frais") + "</span>" : "") + "Total : " + formater(total);
+        ? '<span style="display:block;font-size:14px;font-family:Arial,sans-serif;color:#0a0a0a">' + (livre === true ? "Livraison : " + (liv > 0 ? "+ " + formater(liv) : "gratuite") : livre === false ? "À récupérer au restaurant : pas de frais" : "Choisissez « Me faire livrer » ou « Je viens chercher » ci-dessous") + "</span>" : "") + "Total : " + formater(total);
       majChoix();
       let articles = 0;
       plats.forEach((p, i) => {
@@ -259,7 +259,8 @@
       const tel = document.getElementById("telephone").value.trim();
       const adresse = document.getElementById("adresse").value.trim();
       if (Object.keys(quantites).length === 0) { alert("Votre panier est vide."); return; }
-      const livraisonDemandee = !!restaurant.livraison && livre;
+      if (restaurant.livraison && livre === null) { alert("Choisissez : « Me faire livrer » ou « Je viens chercher »."); return; }
+      const livraisonDemandee = !!restaurant.livraison && livre === true;
       if (!nom || (!adresse && livraisonDemandee) || (!adresse && !restaurant.livraison)) { alert("Merci d'indiquer votre nom et votre adresse."); return; }
 
       let total = 0, message = "Nouvelle commande - " + restaurant.nom + "\n";
