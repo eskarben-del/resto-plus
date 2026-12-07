@@ -55,6 +55,12 @@
       <button class="gris" onclick="charger()">↻ Actualiser</button>
       <button class="gris" onclick="quitter()">Se déconnecter</button>
     </div>
+    <details class="stat" style="margin-top:10px"><summary style="cursor:pointer;font-weight:bold">Changer mon mot de passe</summary>
+      <input id="mdp1" type="password" placeholder="Nouveau mot de passe (8 caractères minimum)" autocomplete="new-password">
+      <input id="mdp2" type="password" placeholder="Répétez le nouveau mot de passe" autocomplete="new-password">
+      <button class="noir" style="width:100%;margin-top:10px" onclick="changerMonMdp()">Changer le mot de passe</button>
+      <div id="msgMdpAdmin"></div>
+    </details>
     <div id="stats"></div>
     <h2>Restaurants</h2>
     <input id="recherche" placeholder="Rechercher un restaurant…" oninput="afficherListe()" style="margin:0 0 12px">
@@ -207,6 +213,20 @@
   function fermerPiece() {
     const p = document.getElementById("photo"); if (p.src.startsWith("blob:")) URL.revokeObjectURL(p.src); p.removeAttribute("src");
     document.getElementById("visionneuse").style.display = "none";
+  }
+  async function changerMonMdp() {
+    const m1 = document.getElementById("mdp1").value, m2 = document.getElementById("mdp2").value, zone = document.getElementById("msgMdpAdmin");
+    if (m1.length < 8) { zone.innerHTML = '<div class="erreur">Au moins 8 caractères.</div>'; return; }
+    if (m1 !== m2) { zone.innerHTML = '<div class="erreur">Les deux mots de passe ne sont pas identiques.</div>'; return; }
+    try {
+      const r = await fetch(SUPABASE_URL + "/auth/v1/user", {
+        method: "PUT", headers: { apikey: SUPABASE_CLE, Authorization: "Bearer " + jeton, "Content-Type": "application/json" },
+        body: JSON.stringify({ password: m1 })
+      });
+      if (!r.ok) throw new Error();
+      document.getElementById("mdp1").value = ""; document.getElementById("mdp2").value = ""; zone.innerHTML = "";
+      toast("Mot de passe changé ✓");
+    } catch (e) { zone.innerHTML = '<div class="erreur">Impossible. Le nouveau mot de passe doit être différent de l\'ancien.</div>'; }
   }
   async function nouveauMdp(id) {
     const r = restos.find(x => x.id === id);
