@@ -181,7 +181,7 @@
           <div>Paiement par ${echapper(restaurant.paiement_operateur || "Mobile Money")}</div>
           <div style="font-size:24px;font-weight:bold;margin:4px 0">${echapper(restaurant.paiement_numero)}</div>
           ${restaurant.paiement_nom ? "<div>Au nom de <strong>" + echapper(restaurant.paiement_nom) + "</strong></div>" : ""}
-          ${codePaiement() ? `<a href="tel:${encodeURIComponent(codePaiement())}" style="display:block;margin-top:10px;background:#0a0a0a;color:#fff;border-radius:8px;padding:14px 8px;text-decoration:none;font-weight:bold;font-size:16px">Payer : composer ${echapper(codePaiement())}</a>
+          ${codePaiement() ? `<a href="tel:${codePaiement().replace(/\*/g, "%2A").replace(/#/g, "%23")}" style="display:block;margin-top:10px;background:#0a0a0a;color:#fff;border-radius:8px;padding:14px 8px;text-decoration:none;font-weight:bold;font-size:16px">Payer : composer ${echapper(codePaiement())}</a>
           <button type="button" onclick="copierCode(this)" style="width:100%;margin-top:8px;padding:10px">Copier le code (à coller dans le numéroteur)</button>` : ""}
         </div>`;
       }
