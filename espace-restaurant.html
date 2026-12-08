@@ -360,6 +360,41 @@
       return c === "" || /^[0-9*#]{3,40}$/.test(c);
     }
 
+    // ---- Position du restaurant (GPS) : enregistrée avec le bouton, vue par les clients comme itinéraire
+    const positions = {};
+    function champsPosition(p, r) {
+      positions[p] = r.latitude != null ? { latitude: r.latitude, longitude: r.longitude } : null;
+      return `
+          <p style="margin:18px 0 0"><strong>Position du restaurant (facultatif)</strong></p>
+          <p class="info">Appuyez sur le bouton quand vous êtes AU restaurant. Les clients verront un bouton pour trouver votre adresse sur la carte.</p>
+          <div id="${p}PosEtat" class="info"></div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button type="button" class="second" onclick="prendrePosition('${p}')" style="flex:1">📍 Enregistrer ma position</button>
+            <button type="button" class="second" id="${p}PosRetirer" onclick="retirerPosition('${p}')" style="width:90px">Retirer</button>
+          </div>`;
+    }
+    function lienCarte(pos) { return "https://www.google.com/maps/search/?api=1&query=" + pos.latitude + "," + pos.longitude; }
+    function afficherPosition(p, precision) {
+      const z = $(p + "PosEtat"); if (!z) return;
+      const pos = positions[p];
+      z.innerHTML = pos ? '<span class="badge ok">Position enregistrée ✓</span>' + (precision ? " (précision d'environ " + Math.round(precision) + " m)" : "") +
+        ' <a href="' + lienCarte(pos) + '" target="_blank" rel="noopener" style="color:#000">Voir sur la carte</a>' : "Aucune position enregistrée.";
+      $(p + "PosRetirer").style.display = pos ? "" : "none";
+    }
+    function prendrePosition(p) {
+      if (!navigator.geolocation) { toast("Position non disponible sur cet appareil."); return; }
+      $(p + "PosEtat").textContent = "Recherche de votre position… (autorisez la localisation si le téléphone le demande)";
+      navigator.geolocation.getCurrentPosition(
+        pos => { positions[p] = { latitude: +pos.coords.latitude.toFixed(6), longitude: +pos.coords.longitude.toFixed(6) }; afficherPosition(p, pos.coords.accuracy); },
+        () => { afficherPosition(p); toast("Impossible d'obtenir la position. Activez la localisation du téléphone et autorisez le site."); },
+        { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+    }
+    function retirerPosition(p) { positions[p] = null; afficherPosition(p); }
+    function lirePosition(p) {
+      const x = positions[p];
+      return { latitude: x ? x.latitude : null, longitude: x ? x.longitude : null };
+    }
+
     // ---- Livraison (inscription et « Mon restaurant »)
     function champsLivraison(p, r) {
       return `
@@ -460,6 +495,7 @@
           <p class="info">Les numéros à 8 chiffres sont complétés avec l'indicatif 226.</p>
           ${champsPaiement("r", {})}
           ${champsLivraison("r", {})}
+          ${champsPosition("r", {})}
           <p style="margin:18px 0 0"><strong>Pièce d'identité du gérant</strong></p>
           <p class="info">Photo de votre carte d'identité (ou passeport), recto et verso. Elle sert uniquement à vérifier que votre restaurant existe. Elle est privée : seul l'administrateur de RESTO+ peut la voir, jamais les clients.</p>
           <label>Recto (face avec la photo)<input id="rRecto" type="file" accept="image/*"></label>
@@ -472,6 +508,7 @@
           <button class="large" id="boutonCreer" onclick="creerResto()">Créer mon restaurant</button>
           <button class="lien" onclick="deconnecter()">Se déconnecter</button>
         </div>`;
+      afficherPosition("r");
     }
     async function creerResto() {
       const lieu = $("rLieu").value.trim(), nom = $("rNom").value.trim(), desc = $("rDesc").value.trim(), tel = normaliserTelephone($("rTel").value);
@@ -494,7 +531,7 @@
           const slug = base + (essai ? "-" + Math.random().toString(36).slice(2, 6) : "");
           try {
             const r = await api("POST", "restaurants",
-              { ...lirePaiement("r"), livraison: liv.livraison, frais_livraison: liv.frais_livraison, nb_photos: nbPhotos, photos_v: Math.floor(Date.now() / 1000), nom, slug, lieu, description: desc || null, telephone_whatsapp: tel, owner_id: session.user_id }, true);
+              { ...lirePaiement("r"), livraison: liv.livraison, frais_livraison: liv.frais_livraison, ...lirePosition("r"), nb_photos: nbPhotos, photos_v: Math.floor(Date.now() / 1000), nom, slug, lieu, description: desc || null, telephone_whatsapp: tel, owner_id: session.user_id }, true);
             resto = r[0]; break;
           } catch (e) { if (e.status === 409 && essai < 3) continue; throw e; }
         }
@@ -725,6 +762,7 @@
           <label>Numéro WhatsApp des commandes<input id="mTel" type="tel" inputmode="tel" value="${echapper(resto.telephone_whatsapp)}"></label>
           ${champsPaiement("m", resto)}
           ${champsLivraison("m", resto)}
+          ${champsPosition("m", resto)}
           <p style="margin:18px 0 0"><strong>Pièce d'identité du gérant</strong></p>
           <p class="info" id="etatPiece">Vérification…</p>
           <p class="info">Recto et verso. Privée : seul l'administrateur de RESTO+ peut la voir, jamais les clients.</p>
@@ -752,7 +790,7 @@
         </div>
         <p class="info">Connecté : ${echapper(session.email)}</p>
         <button class="second" onclick="deconnecter()">Se déconnecter</button>`;
-      verifierPiece();
+      verifierPiece(); afficherPosition("m");
     }
     async function sauverResto() {
       const lieu = $("mLieu").value.trim(), nom = $("mNom").value.trim(), description = $("mDesc").value.trim(), tel = normaliserTelephone($("mTel").value);
@@ -767,7 +805,7 @@
       $("boutonResto").disabled = true;
       try {
         if (recto && verso) { await envoyerPiece("recto", await reduirePhoto(recto)); await envoyerPiece("verso", await reduirePhoto(verso)); }
-        const paiement = { ...lirePaiement("m"), livraison: liv.livraison, frais_livraison: liv.frais_livraison };
+        const paiement = { ...lirePaiement("m"), livraison: liv.livraison, frais_livraison: liv.frais_livraison, ...lirePosition("m") };
         const nouvelles = Array.from($("mPhotos").files || []);
         if (nouvelles.length) {
           paiement.nb_photos = await envoyerPhotos(nouvelles); paiement.photos_v = Math.floor(Date.now() / 1000);

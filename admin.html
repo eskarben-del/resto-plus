@@ -177,6 +177,7 @@
         ${etat}${r.cache ? '<span class="etiquette gris-e">Caché de la liste</span>' : ""}${r.ouvert ? '<span class="etiquette vert">🟢 Ouvert</span>' : '<span class="etiquette rouge-e">🔴 Fermé</span>'}
         <p>Abonnement jusqu'au : <strong>${dateFr(r.abonnement_jusqua)}</strong> · Inscrit le ${dateFr(r.created_at)}</p>
         <p>Contact : ${r.telephone_whatsapp ? `<a href="tel:${echapper(r.telephone_whatsapp)}" style="color:#000">${echapper(r.telephone_whatsapp)}</a>` : "-"} · ${echapper(r.email || "")}</p>
+        <p>${r.latitude != null ? `<a href="https://www.google.com/maps/search/?api=1&query=${r.latitude},${r.longitude}" target="_blank" rel="noopener" style="color:#000">📍 Voir la position sur la carte</a>` : "📍 Position non indiquée"}</p>
         <p>Livraison : <strong>${r.livraison ? (r.frais_livraison > 0 ? fcfa(r.frais_livraison) : "gratuite") : "non"}</strong> · Pièce d'identité : <strong>${r.pieces ? "fournie" : "non fournie"}</strong></p>
         <p><strong>${r.nb_commandes}</strong> commandes (<strong>${r.commandes_7j}</strong> sur 7 jours) · <strong>${r.nb_clients}</strong> clients · ${fcfa(r.chiffre)}</p>
         <p>Dernière commande : ${r.derniere_commande ? new Date(r.derniere_commande).toLocaleString("fr-FR") : "aucune"}</p>
